@@ -110,8 +110,6 @@ public class Configuration : IPluginConfiguration
 
     public bool OrbitEnabled { get; set; } = false;
     public bool OrbitClockwise { get; set; } = true;
-    /// <summary>Turn toward the center every frame while orbiting (experimental).</summary>
-    public bool OrbitFaceCenter { get; set; } = false;
     /// <summary>Fixed radius in yalms; 0 = distance to the target at start.</summary>
     public float OrbitRadius { get; set; } = 0f;
     /// <summary>Waypoints per lap; 0 = picked from the radius.</summary>

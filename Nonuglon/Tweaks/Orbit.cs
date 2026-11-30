@@ -7,7 +7,6 @@ using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface.Utility;
 using Dalamud.Plugin.Services;
 using ECommons.DalamudServices;
-using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using Nonuglon.Support;
 using static Nonuglon.Support.CommandText;
 
@@ -18,7 +17,7 @@ namespace Nonuglon.Tweaks;
 /// waypoints (Path.MoveTo follows them in straight lines, no pathfinding), one
 /// lap at a time, re-issued just before a lap runs out. Ground points are snapped
 /// to the navmesh, so walls dent the circle instead of blocking it.</summary>
-public unsafe class Orbit : TweakBase
+public class Orbit : TweakBase
 {
     public override string Name => "Orbit";
     public override string Description => "Walks (or flies) in a circle around where your target was, even after you untarget it. Requires the vnavmesh plugin.";
@@ -37,7 +36,6 @@ public unsafe class Orbit : TweakBase
             ? [..base.UsageLines,
                "/Nonuglon orbit <go|stop|reverse>",
                "/Nonuglon orbit preview <on|off|toggle>",
-               "/Nonuglon orbit face <on|off|toggle>",
                $"/Nonuglon orbit radius <{MinRadius:0}-{MaxRadius:0}|auto>",
                $"/Nonuglon orbit points <{MinPoints}-{MaxPoints}|auto>"]
             : base.UsageLines;
@@ -117,16 +115,6 @@ public unsafe class Orbit : TweakBase
                 }
                 SetPreview(preview);
                 Print($"{Name}: preview {(preview ? "on" : "off")}.");
-                return;
-            case "face":
-                if (args.Length < 2 || !ResolveBool(args[1], config.OrbitFaceCenter, out var face))
-                {
-                    Print("Usage: /Nonuglon orbit face <on|off|toggle>");
-                    return;
-                }
-                config.OrbitFaceCenter = face;
-                config.Save();
-                Print($"{Name}: face the center {(face ? "on" : "off")}.");
                 return;
             case "radius":
                 if (args.Length >= 2 && IsAuto(args[1]))
@@ -360,19 +348,6 @@ public unsafe class Orbit : TweakBase
             Finish("couldn't place the circle on the navmesh");
             return;
         }
-
-        if (Plugin.Configuration.OrbitFaceCenter) FaceCenter(player.Address, pos);
-    }
-
-    /// <summary>Experimental: turns the character toward the center every frame.
-    /// vnavmesh steers relative to the character's facing (standard mode) or the
-    /// camera (legacy), so the movement itself stays on the circle either way.</summary>
-    private void FaceCenter(nint address, Vector3 pos)
-    {
-        var dx = center.X - pos.X;
-        var dz = center.Z - pos.Z;
-        if (dx * dx + dz * dz < 0.01f) return;
-        ((GameObject*)address)->SetRotation(MathF.Atan2(dx, dz));
     }
 
     private static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
@@ -464,14 +439,6 @@ public unsafe class Orbit : TweakBase
         var clockwise = config.OrbitClockwise;
         if (ImGui.Checkbox("Clockwise##Orbit", ref clockwise)) Reverse();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("As seen from above with north up. Off: counterclockwise. Changes a running orbit at once.");
-
-        var face = config.OrbitFaceCenter;
-        if (ImGui.Checkbox("Face the center (experimental)##Orbit", ref face))
-        {
-            config.OrbitFaceCenter = face;
-            config.Save();
-        }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Keeps turning your character toward the center while orbiting, so you strafe around it. The game also turns you toward where you're running, so this may look jittery.");
 
         ImGui.Spacing();
         if (Enabled)
