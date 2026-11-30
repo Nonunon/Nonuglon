@@ -473,42 +473,74 @@ public unsafe class Orbit : TweakBase
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Keeps turning your character toward the center while orbiting, so you strafe around it. The game also turns you toward where you're running, so this may look jittery.");
 
-        var autoRadius = config.OrbitRadius <= 0;
-        if (ImGui.Checkbox("Radius from your distance to the target##Orbit", ref autoRadius))
-            SetRadius(autoRadius ? 0f : MathF.Round(running ? radius : 10f, 1));
-        if (!autoRadius)
+        ImGui.Spacing();
+        if (Enabled)
         {
-            var r = config.OrbitRadius;
-            ImGui.SetNextItemWidth(250f * ImGuiHelpers.GlobalScale);
-            if (ImGui.SliderFloat("Radius (y)##Orbit", ref r, MinRadius, MaxRadius, "%.1f")) SetRadius(r);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Changes a running orbit at once. Ctrl+click to type a value.");
+            if (ImGui.Button((previewOn ? "Hide preview" : "Preview") + "##Orbit")) SetPreview(!previewOn);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draws the circle around your target before you start (yellow), and the lap being walked while orbiting (green).");
+            ImGui.SameLine();
+            if (ImGui.Button((running ? "Re-center on target" : "Orbit target") + "##Orbit")) Start();
+            if (running)
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Stop##Orbit")) Finish("stopped from config window");
+            }
         }
 
-        var autoPoints = config.OrbitPoints <= 0;
-        if (ImGui.Checkbox("Points per lap from the radius##Orbit", ref autoPoints))
-            SetPoints(autoPoints ? 0 : PointCount(running ? radius : 10f));
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Auto: one point about every 2y of the circle (12 to 72).");
-        if (!autoPoints)
-        {
-            var n = config.OrbitPoints;
-            ImGui.SetNextItemWidth(250f * ImGuiHelpers.GlobalScale);
-            if (ImGui.SliderInt("Points per lap##Orbit", ref n, MinPoints, MaxPoints)) SetPoints(n);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("More points make a rounder circle. Changes a running orbit at once.");
-        }
+        DrawShapeControls();
 
         if (!Enabled) return;
-        ImGui.Spacing();
-        if (ImGui.Button((previewOn ? "Hide preview" : "Preview") + "##Orbit")) SetPreview(!previewOn);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draws the circle around your target before you start (yellow), and the lap being walked while orbiting (green).");
-        ImGui.SameLine();
-        if (ImGui.Button((running ? "Re-center on target" : "Orbit target") + "##Orbit")) Start();
         if (running)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Stop##Orbit")) Finish("stopped from config window");
             ImGui.TextDisabled($"Circling {centerName}, {radius:0.#}y, {DirectionName}.");
-        }
         else if (previewOn && previewCenter is null)
             ImGui.TextDisabled("Target something to see its circle.");
+    }
+
+    /// <summary>Radius and points as steppers that start from what the circle
+    /// would be right now (auto values included), so a 3y / 16-point auto circle
+    /// can be nudged to 7y / 32 points. Editing an auto value pins it.</summary>
+    private void DrawShapeControls()
+    {
+        var config = Plugin.Configuration;
+        var scale = ImGuiHelpers.GlobalScale;
+        var effectiveRadius = EffectiveRadius();
+
+        var r = effectiveRadius ?? (config.OrbitRadius > 0 ? config.OrbitRadius : 10f);
+        ImGui.SetNextItemWidth(150f * scale);
+        if (ImGui.InputFloat("Radius (y)##Orbit", ref r, 0.5f, 1f, "%.1f", ImGuiInputTextFlags.EnterReturnsTrue))
+            SetRadius(Math.Clamp(MathF.Round(r, 1), MinRadius, MaxRadius));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{MinRadius:0} to {MaxRadius:0}y. -/+ step 0.5y (1y with Ctrl), or type a value and press Enter. Changes a running orbit at once.");
+        ImGui.SameLine();
+        DrawAutoButton("RadiusAuto", config.OrbitRadius <= 0, () => SetRadius(0f),
+            "Use your distance from the target when the orbit starts.");
+
+        var n = PointCount(effectiveRadius ?? r);
+        ImGui.SetNextItemWidth(150f * scale);
+        if (ImGui.InputInt("Points per lap##Orbit", ref n, 1, 4, "%d", ImGuiInputTextFlags.EnterReturnsTrue))
+            SetPoints(Math.Clamp(n, MinPoints, MaxPoints));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{MinPoints} to {MaxPoints}. More points make a rounder circle. -/+ step 1 (4 with Ctrl), or type and press Enter. Changes a running orbit at once.");
+        ImGui.SameLine();
+        DrawAutoButton("PointsAuto", config.OrbitPoints <= 0, () => SetPoints(0),
+            "About one point every 2y of the circle (12 to 72).");
+    }
+
+    /// <summary>"Auto" when already auto (greyed), else a button that resets to auto.</summary>
+    private static void DrawAutoButton(string id, bool isAuto, Action reset, string tip)
+    {
+        if (isAuto) ImGui.TextDisabled("(auto)");
+        else if (ImGui.SmallButton($"Auto##Orbit{id}")) reset();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
+    }
+
+    /// <summary>The radius the circle has (running) or would have around the
+    /// current target; null with no target and auto radius.</summary>
+    private float? EffectiveRadius()
+    {
+        if (running) return radius;
+        var player = Svc.Objects.LocalPlayer;
+        var target = Svc.Targets.Target;
+        if (player is null || target is null || target.Address == player.Address)
+            return Plugin.Configuration.OrbitRadius > 0 ? Plugin.Configuration.OrbitRadius : null;
+        return RadiusFor(player.Position, target.Position);
     }
 }
