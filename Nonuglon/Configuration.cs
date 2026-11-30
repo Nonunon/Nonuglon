@@ -114,6 +114,8 @@ public class Configuration : IPluginConfiguration
     public bool OrbitFaceCenter { get; set; } = false;
     /// <summary>Fixed radius in yalms; 0 = distance to the target at start.</summary>
     public float OrbitRadius { get; set; } = 0f;
+    /// <summary>Waypoints per lap; 0 = picked from the radius.</summary>
+    public int OrbitPoints { get; set; } = 0;
 
     public bool HotbarClickFeedbackEnabled { get; set; } = false;
     /// <summary>Only animate while Wrath Combo's Auto-Rotation is on.</summary>

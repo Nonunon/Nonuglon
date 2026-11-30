@@ -36,19 +36,25 @@ public unsafe class Orbit : TweakBase
         Enabled
             ? [..base.UsageLines,
                "/Nonuglon orbit <go|stop|reverse>",
+               "/Nonuglon orbit preview <on|off|toggle>",
                "/Nonuglon orbit face <on|off|toggle>",
-               "/Nonuglon orbit radius <yalms|auto>"]
+               $"/Nonuglon orbit radius <{MinRadius:0}-{MaxRadius:0}|auto>",
+               $"/Nonuglon orbit points <{MinPoints}-{MaxPoints}|auto>"]
             : base.UsageLines;
 
     private const float MinRadius = 2f;
     private const float MaxRadius = 50f;
-    // Roughly this many yalms of arc between waypoints.
+    private const int MinPoints = 8;
+    private const int MaxPoints = 180;
+    // Auto point count: roughly this many yalms of arc between waypoints.
     private const float ArcStep = 2f;
     // Re-issue the next lap once this few waypoints are left, so it never pauses.
     private const int RefillAt = 3;
     private const long StartGraceMs = 1000;
     private const long StuckTimeoutMs = 6000;
     private const float StuckMoveDistance = 1f;
+    // The preview snaps every point through vnavmesh IPC, so don't redo it every frame.
+    private const long PreviewRefreshMs = 200;
 
     private bool running;
     private Vector3 center;
@@ -56,16 +62,31 @@ public unsafe class Orbit : TweakBase
     private bool flying;
     private uint runTerritory;
     private long issuedAt;
-    private Vector3 lastIssuedEnd;
+    private List<Vector3> lastLap = [];
     private Vector3 progressPos;
     private long progressAt;
     private string centerName = string.Empty;
 
+    // Preview is runtime only, so a restart never leaves a ring drawn.
+    private bool previewOn;
+    private List<Vector3> previewRing = [];
+    private Vector3? previewCenter;
+    private long nextPreviewAt;
+
     public bool IsRunning => running;
 
-    protected override void Enable() { }
+    protected override void Enable()
+    {
+        Svc.PluginInterface.UiBuilder.Draw -= OnDraw;
+        Svc.PluginInterface.UiBuilder.Draw += OnDraw;
+    }
 
-    protected override void Disable() => Finish("tweak disabled", quiet: true);
+    protected override void Disable()
+    {
+        Svc.PluginInterface.UiBuilder.Draw -= OnDraw;
+        previewOn = false;
+        Finish("tweak disabled", quiet: true);
+    }
 
     public override bool HasWarning => Enabled && !VnavmeshIpc.IsLoaded;
 
@@ -88,6 +109,15 @@ public unsafe class Orbit : TweakBase
                 Reverse();
                 Print($"{Name}: now going {DirectionName}.");
                 return;
+            case "preview":
+                if (args.Length < 2 || !ResolveBool(args[1], previewOn, out var preview))
+                {
+                    Print("Usage: /Nonuglon orbit preview <on|off|toggle>");
+                    return;
+                }
+                SetPreview(preview);
+                Print($"{Name}: preview {(preview ? "on" : "off")}.");
+                return;
             case "face":
                 if (args.Length < 2 || !ResolveBool(args[1], config.OrbitFaceCenter, out var face))
                 {
@@ -99,10 +129,9 @@ public unsafe class Orbit : TweakBase
                 Print($"{Name}: face the center {(face ? "on" : "off")}.");
                 return;
             case "radius":
-                if (args.Length >= 2 && args[1].Equals("auto", StringComparison.OrdinalIgnoreCase))
+                if (args.Length >= 2 && IsAuto(args[1]))
                 {
-                    config.OrbitRadius = 0f;
-                    config.Save();
+                    SetRadius(0f);
                     Print($"{Name}: radius is your distance from the target when the orbit starts.");
                     return;
                 }
@@ -111,9 +140,23 @@ public unsafe class Orbit : TweakBase
                     Print($"Usage: /Nonuglon orbit radius <{MinRadius:0}-{MaxRadius:0}|auto>");
                     return;
                 }
-                config.OrbitRadius = r;
-                config.Save();
-                Print($"{Name}: radius set to {r:0.#}y{(running ? " (applies to the next orbit)" : "")}.");
+                SetRadius(r);
+                Print($"{Name}: radius set to {r:0.#}y.");
+                return;
+            case "points":
+                if (args.Length >= 2 && IsAuto(args[1]))
+                {
+                    SetPoints(0);
+                    Print($"{Name}: points per lap picked from the radius.");
+                    return;
+                }
+                if (args.Length < 2 || !int.TryParse(args[1], out var n) || n < MinPoints || n > MaxPoints)
+                {
+                    Print($"Usage: /Nonuglon orbit points <{MinPoints}-{MaxPoints}|auto>");
+                    return;
+                }
+                SetPoints(n);
+                Print($"{Name}: {n} points per lap.");
                 return;
             default:
                 base.HandleCommand(args);
@@ -121,7 +164,66 @@ public unsafe class Orbit : TweakBase
         }
     }
 
+    private static bool IsAuto(string s) => s.Equals("auto", StringComparison.OrdinalIgnoreCase);
+
     private static string DirectionName => Plugin.Configuration.OrbitClockwise ? "clockwise" : "counterclockwise";
+
+    // -- Settings that also reshape a running orbit --
+
+    private void Reverse()
+    {
+        var config = Plugin.Configuration;
+        config.OrbitClockwise = !config.OrbitClockwise;
+        config.Save();
+        Reissue();
+    }
+
+    /// <summary>0 = auto. A fixed radius applies to a running orbit at once;
+    /// switching to auto keeps the running one as it is.</summary>
+    private void SetRadius(float r)
+    {
+        Plugin.Configuration.OrbitRadius = r;
+        Plugin.Configuration.Save();
+        if (r <= 0 || !running) return;
+        radius = r;
+        Reissue();
+    }
+
+    private void SetPoints(int n)
+    {
+        Plugin.Configuration.OrbitPoints = n;
+        Plugin.Configuration.Save();
+        Reissue();
+    }
+
+    private void SetPreview(bool on)
+    {
+        previewOn = on;
+        nextPreviewAt = 0;
+    }
+
+    private void Reissue()
+    {
+        nextPreviewAt = 0;
+        if (running && Svc.Objects.LocalPlayer is { } player && !IssueLap(player.Position))
+            Finish("couldn't place the circle on the navmesh");
+    }
+
+    private static int PointCount(float r)
+    {
+        var configured = Plugin.Configuration.OrbitPoints;
+        return configured > 0
+            ? Math.Clamp(configured, MinPoints, MaxPoints)
+            : Math.Clamp((int)MathF.Ceiling(MathF.Tau * r / ArcStep), 12, 72);
+    }
+
+    private static float RadiusFor(Vector3 playerPos, Vector3 c)
+    {
+        var fixedRadius = Plugin.Configuration.OrbitRadius;
+        return Math.Clamp(fixedRadius > 0 ? fixedRadius : FlatDistance(playerPos, c), MinRadius, MaxRadius);
+    }
+
+    private static bool IsFlying => Svc.Condition[ConditionFlag.InFlight] || Svc.Condition[ConditionFlag.Diving];
 
     // -- Run lifecycle --
 
@@ -143,9 +245,8 @@ public unsafe class Orbit : TweakBase
 
         center = target.Position;
         centerName = target.Name.TextValue;
-        var fixedRadius = Plugin.Configuration.OrbitRadius;
-        radius = Math.Clamp(fixedRadius > 0 ? fixedRadius : FlatDistance(player.Position, center), MinRadius, MaxRadius);
-        flying = Svc.Condition[ConditionFlag.InFlight] || Svc.Condition[ConditionFlag.Diving];
+        radius = RadiusFor(player.Position, center);
+        flying = IsFlying;
         runTerritory = Svc.ClientState.TerritoryType;
 
         if (!IssueLap(player.Position)) { Finish("couldn't place the circle on the navmesh"); return; }
@@ -159,43 +260,41 @@ public unsafe class Orbit : TweakBase
         Print($"{Name}: circling {centerName} at {radius:0.#}y, {DirectionName}{(flying ? ", flying" : "")}.");
     }
 
-    private void Reverse()
+    /// <summary>Points on the circle from angle start, steps of step radians.
+    /// Ground points are snapped to reachable navmesh, each seeded at the
+    /// previous point's height so slopes are followed; unsnappable ones are dropped.</summary>
+    private static List<Vector3> BuildRing(Vector3 c, float r, float start, float step, int n, float refY, bool fly)
     {
-        var config = Plugin.Configuration;
-        config.OrbitClockwise = !config.OrbitClockwise;
-        config.Save();
-        if (running && Svc.Objects.LocalPlayer is { } player && !IssueLap(player.Position))
-            Finish("couldn't place the circle on the navmesh");
-    }
-
-    /// <summary>One lap of waypoints starting just ahead of where the player is
-    /// on the circle. X is east and Z is south, so a rising angle runs clockwise
-    /// on a north-up map.</summary>
-    private bool IssueLap(Vector3 from)
-    {
-        var count = Math.Clamp((int)MathF.Ceiling(MathF.Tau * radius / ArcStep), 12, 72);
-        var step = MathF.Tau / count * (Plugin.Configuration.OrbitClockwise ? 1 : -1);
-        var start = MathF.Atan2(from.Z - center.Z, from.X - center.X);
-
-        var points = new List<Vector3>(count + RefillAt);
-        var y = from.Y;
-        for (var i = 1; i <= count + RefillAt; i++)
+        var points = new List<Vector3>(n);
+        var y = refY;
+        for (var i = 0; i < n; i++)
         {
             var a = start + step * i;
-            var p = new Vector3(center.X + radius * MathF.Cos(a), y, center.Z + radius * MathF.Sin(a));
-            if (!flying)
+            var p = new Vector3(c.X + r * MathF.Cos(a), y, c.Z + r * MathF.Sin(a));
+            if (!fly)
             {
-                // Seeded at the last point's height so slopes are followed.
                 if (VnavmeshIpc.NearestPointReachable(p, 1.5f, 10f) is not { } snapped) continue;
                 p = snapped;
                 y = p.Y;
             }
             points.Add(p);
         }
-        if (points.Count < count / 2) return false;
+        return points;
+    }
 
+    /// <summary>One lap starting just ahead of where the player is on the circle.
+    /// X is east and Z is south, so a rising angle runs clockwise on a north-up map.</summary>
+    private bool IssueLap(Vector3 from)
+    {
+        var count = PointCount(radius);
+        var step = MathF.Tau / count * (Plugin.Configuration.OrbitClockwise ? 1 : -1);
+        var start = MathF.Atan2(from.Z - center.Z, from.X - center.X) + step;
+
+        var points = BuildRing(center, radius, start, step, count + RefillAt, from.Y, flying);
+        if (points.Count < count / 2) return false;
         if (!VnavmeshIpc.MoveTo(points, flying)) return false;
-        lastIssuedEnd = points[^1];
+
+        lastLap = points;
         issuedAt = progressAt = Environment.TickCount64;
         progressPos = from;
         Svc.Log.Debug($"[Orbit] lap of {points.Count}/{count + RefillAt} points, r={radius:F1}, fly={flying}");
@@ -206,6 +305,8 @@ public unsafe class Orbit : TweakBase
     {
         if (!running) return;
         running = false;
+        lastLap = [];
+        nextPreviewAt = 0;
         Svc.Framework.Update -= OnUpdate;
         VnavmeshIpc.Stop();
         Svc.Log.Debug($"[Orbit] finished: {reason}");
@@ -234,7 +335,7 @@ public unsafe class Orbit : TweakBase
         var pos = player.Position;
 
         // A flying circle can't be walked: landing or dismounting ends it.
-        if (flying && !Svc.Condition[ConditionFlag.InFlight] && !Svc.Condition[ConditionFlag.Diving]) { Finish("landed"); return; }
+        if (flying && !IsFlying) { Finish("landed"); return; }
 
         if (!VnavmeshIpc.IsPathRunning())
         {
@@ -245,7 +346,7 @@ public unsafe class Orbit : TweakBase
         }
 
         var waypoints = VnavmeshIpc.ListWaypoints();
-        if (waypoints is { Count: > 0 } && Vector3.DistanceSquared(waypoints[^1], lastIssuedEnd) > 0.01f)
+        if (waypoints is { Count: > 0 } && lastLap.Count > 0 && Vector3.DistanceSquared(waypoints[^1], lastLap[^1]) > 0.01f)
         {
             Finish("another path took over");
             return;
@@ -276,6 +377,77 @@ public unsafe class Orbit : TweakBase
 
     private static float FlatDistance(Vector3 a, Vector3 b) => Vector2.Distance(new(a.X, a.Z), new(b.X, b.Z));
 
+    // -- Preview overlay --
+
+    /// <summary>Before an orbit: the circle it would walk around the current
+    /// target, snapped the same way. During one: the lap vnavmesh is following.</summary>
+    private void RefreshPreview()
+    {
+        if (running) { previewRing = lastLap; previewCenter = center; return; }
+
+        previewRing = [];
+        previewCenter = null;
+        var player = Svc.Objects.LocalPlayer;
+        var target = Svc.Targets.Target;
+        if (player is null || target is null || target.Address == player.Address) return;
+
+        var c = target.Position;
+        var r = RadiusFor(player.Position, c);
+        var count = PointCount(r);
+        var step = MathF.Tau / count * (Plugin.Configuration.OrbitClockwise ? 1 : -1);
+        var fly = IsFlying;
+        previewCenter = c;
+        // Off-mesh points can't be snapped without vnavmesh; show the bare circle then.
+        var snap = !fly && VnavmeshIpc.IsLoaded && VnavmeshIpc.IsReady();
+        previewRing = BuildRing(c, r, 0f, step, count, fly ? player.Position.Y : c.Y, !snap);
+    }
+
+    private void OnDraw()
+    {
+        if (!previewOn) return;
+        try
+        {
+            var now = Environment.TickCount64;
+            if (now >= nextPreviewAt)
+            {
+                nextPreviewAt = now + PreviewRefreshMs;
+                RefreshPreview();
+            }
+            DrawRing();
+        }
+        catch (Exception ex)
+        {
+            Svc.Log.Error(ex, "[Orbit] preview draw threw, turning the preview off.");
+            previewOn = false;
+        }
+    }
+
+    private void DrawRing()
+    {
+        if (previewRing.Count == 0) return;
+        var drawList = ImGui.GetBackgroundDrawList();
+        var scale = ImGuiHelpers.GlobalScale;
+        var color = ImGui.GetColorU32(running ? UiColors.Enabled : UiColors.Header);
+        var markColor = ImGui.GetColorU32(running ? UiColors.Enabled : UiColors.Warning);
+
+        // A running lap overlaps itself by RefillAt points, so only close the preview.
+        var segments = running ? previewRing.Count - 1 : previewRing.Count;
+        for (var i = 0; i < segments; i++)
+        {
+            var a = previewRing[i];
+            var b = previewRing[(i + 1) % previewRing.Count];
+            // The return value is false behind the camera, where the projection is garbage.
+            if (Svc.GameGui.WorldToScreen(a, out var sa, out _) && Svc.GameGui.WorldToScreen(b, out var sb, out _))
+                drawList.AddLine(sa, sb, color, 2f * scale);
+        }
+        foreach (var p in previewRing)
+            if (Svc.GameGui.WorldToScreen(p, out var s, out _))
+                drawList.AddCircleFilled(s, 3f * scale, markColor);
+
+        if (previewCenter is { } c && Svc.GameGui.WorldToScreen(c, out var sc, out _))
+            drawList.AddCircle(sc, 5f * scale, color, 0, 2f * scale);
+    }
+
     // -- Config UI --
 
     public override void DrawOptions()
@@ -303,30 +475,40 @@ public unsafe class Orbit : TweakBase
 
         var autoRadius = config.OrbitRadius <= 0;
         if (ImGui.Checkbox("Radius from your distance to the target##Orbit", ref autoRadius))
-        {
-            config.OrbitRadius = autoRadius ? 0f : 10f;
-            config.Save();
-        }
+            SetRadius(autoRadius ? 0f : MathF.Round(running ? radius : 10f, 1));
         if (!autoRadius)
         {
             var r = config.OrbitRadius;
             ImGui.SetNextItemWidth(250f * ImGuiHelpers.GlobalScale);
-            if (ImGui.SliderFloat("Radius (y)##Orbit", ref r, MinRadius, MaxRadius, "%.1f"))
-            {
-                config.OrbitRadius = r;
-                config.Save();
-            }
+            if (ImGui.SliderFloat("Radius (y)##Orbit", ref r, MinRadius, MaxRadius, "%.1f")) SetRadius(r);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Changes a running orbit at once. Ctrl+click to type a value.");
+        }
+
+        var autoPoints = config.OrbitPoints <= 0;
+        if (ImGui.Checkbox("Points per lap from the radius##Orbit", ref autoPoints))
+            SetPoints(autoPoints ? 0 : PointCount(running ? radius : 10f));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Auto: one point about every 2y of the circle (12 to 72).");
+        if (!autoPoints)
+        {
+            var n = config.OrbitPoints;
+            ImGui.SetNextItemWidth(250f * ImGuiHelpers.GlobalScale);
+            if (ImGui.SliderInt("Points per lap##Orbit", ref n, MinPoints, MaxPoints)) SetPoints(n);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("More points make a rounder circle. Changes a running orbit at once.");
         }
 
         if (!Enabled) return;
         ImGui.Spacing();
+        if (ImGui.Button((previewOn ? "Hide preview" : "Preview") + "##Orbit")) SetPreview(!previewOn);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Draws the circle around your target before you start (yellow), and the lap being walked while orbiting (green).");
+        ImGui.SameLine();
         if (ImGui.Button((running ? "Re-center on target" : "Orbit target") + "##Orbit")) Start();
         if (running)
         {
             ImGui.SameLine();
             if (ImGui.Button("Stop##Orbit")) Finish("stopped from config window");
-            ImGui.SameLine();
             ImGui.TextDisabled($"Circling {centerName}, {radius:0.#}y, {DirectionName}.");
         }
+        else if (previewOn && previewCenter is null)
+            ImGui.TextDisabled("Target something to see its circle.");
     }
 }
