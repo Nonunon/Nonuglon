@@ -103,6 +103,7 @@ public sealed class Plugin : IDalamudPlugin
         Tweaks.Add(new SearchInfoMenu());
         Tweaks.Add(new EstateTeleportation());
         Tweaks.Add(new NavigateFlag());
+        Tweaks.Add(new Orbit());
         Tweaks.Add(new DutyFinderModules());
         Tweaks.Add(new HotbarClickFeedback());
         Tweaks.Add(new Commands(inactiveFps, renderToggle));

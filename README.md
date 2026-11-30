@@ -18,6 +18,7 @@ My own personal grab-bag of tweaks. Just the handful of things I actually wanted
 - **Search Info Menu** - adds "View Search Info" to the right-click context menu on other players out in the open world, instead of being jailed to the party list or social menus addons.
 - **Estate Teleportation** - adds "Estate Teleportation" to the right-click context menu on a player from menus such as the party list, chat log, free company, or linkshells (but not the friend list itself) when they are on your friend list and their home world is your current world, opening the estate-teleport window for them directly.
 - **Navigate to Flag** - travels to your map flag via [vnavmesh](https://github.com/awgil/ffxiv_navmesh), mounting on the move (your pick of mount, with a short run-up toward the flag before taking off) and flying when it can, and briefly waits for vnavmesh's navmesh to load if you go too early. Picks its own spot under the flag rather than using `/vnav moveflag`/`flyflag`'s.
+- **Orbit** - target something and start it, and you walk (or fly) a circle around where it stood, even after you untarget it. Clockwise or counterclockwise, a fixed radius or your current distance, and optionally keeps you facing the center. Uses [vnavmesh](https://github.com/awgil/ffxiv_navmesh).
 - **Duty Finder Modules** - shows which duties [Boss Mod](https://github.com/awgil/ffxiv_bossmod) (and optionally [BossModReborn](https://github.com/FFXIV-CombatReborn/BossmodReborn)) has modules for, right in the Duty Finder, plus an optional heads-up when you pull a boss with an incomplete module
 - **Hotbar Click Feedback** - your hotbar buttons press and click when [Wrath Combo](https://github.com/PunishXIV/WrathCombo)'s Auto-Rotation fires them.
 - **Commands** - a grab-bag of tiny single-setting "mini-tweaks".
@@ -76,6 +77,13 @@ Each tweak's own on/off/toggle command always works, but any subcommand beyond t
 /Nonuglon navflag <on|off|toggle>                  alias: flag
 /Nonuglon navflag go                               travel to the flag; while running, retargets to the current flag
 /Nonuglon navflag stop
+
+/Nonuglon orbit <on|off|toggle>
+/Nonuglon orbit go                                 circle your target's spot; while running, re-centers on the current target
+/Nonuglon orbit stop
+/Nonuglon orbit reverse                            flip direction (also mid-orbit)
+/Nonuglon orbit face <on|off|toggle>               keep facing the center (experimental)
+/Nonuglon orbit radius <yalms|auto>                2-50, or auto: your distance when it starts
 
 /Nonuglon dutyfinder <on|off|toggle>               alias: vbmtags
 
