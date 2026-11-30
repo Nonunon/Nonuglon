@@ -117,9 +117,10 @@ public unsafe class AutoPillion : TweakBase
             return;
         }
 
-        // Not worth trying mid-zone-change or in a cutscene, and the object
-        // scans below don't need to run every frame.
-        if (Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51]
+        // Not worth trying mid-zone-change, in a cutscene or in PvP (where
+        // pillion riding isn't allowed), and the object scans below don't
+        // need to run every frame.
+        if (Svc.ClientState.IsPvP || Svc.Condition[ConditionFlag.BetweenAreas] || Svc.Condition[ConditionFlag.BetweenAreas51]
             || Svc.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Svc.Condition[ConditionFlag.WatchingCutscene]
             || Svc.Condition[ConditionFlag.WatchingCutscene78])
             return;
