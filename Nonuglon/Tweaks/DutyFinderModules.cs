@@ -42,6 +42,9 @@ public unsafe class DutyFinderModules : TweakBase
     private const float LabelGap = 6f;
     private const float NameMinGap = 20f;
     private const int MaxTextCacheEntries = 4096;
+    // BMR's own indicator label (ContentsFinderIndicator.LabelNodeId), present while BMR runs.
+    // It anchors on our tags, so we must never anchor on it or the two leapfrog every frame.
+    private const uint BmrOwnLabelNodeId = 100_056_001;
 
     private static readonly Vector4 CompleteColor = new(0.55f, 0.9f, 0.55f, 1f);
     private static readonly Vector4 IncompleteColor = new(0.96f, 0.78f, 0.31f, 1f);
@@ -283,8 +286,11 @@ public unsafe class DutyFinderModules : TweakBase
         var anchor = float.MaxValue;
         AtkTextNode* style = null;
         var styleX = float.MaxValue;
+        var bmrOwnShown = false;
         for (var child = first; child != null; child = child->PrevSiblingNode)
-            AccumulateAnchor(child, rowNode, ownA, ownB, nameX + NameMinGap, rowRes->Width * 0.5f, ref anchor, ref style, ref styleX, 0);
+            AccumulateAnchor(child, rowNode, ownA, ownB, nameX + NameMinGap, rowRes->Width * 0.5f, ref anchor, ref style, ref styleX, ref bmrOwnShown, 0);
+        // BMR's own label already says it; ours would be a duplicate in the same spot.
+        if (bmrOwnShown) tags = tags with { Bmr = BmrTag.None };
         if (anchor == float.MaxValue || style == null)
         {
             Hide(row);
@@ -472,8 +478,13 @@ public unsafe class DutyFinderModules : TweakBase
     }
 
     private static void AccumulateAnchor(AtkResNode* node, AtkComponentNode* rowNode, AtkResNode* ownA, AtkResNode* ownB, float minX, float maxLeafWidth,
-        ref float anchor, ref AtkTextNode* style, ref float styleX, int depth)
+        ref float anchor, ref AtkTextNode* style, ref float styleX, ref bool bmrOwnShown, int depth)
     {
+        if (node->NodeId == BmrOwnLabelNodeId)
+        {
+            bmrOwnShown |= node->IsVisible();
+            return;
+        }
         if (node == ownA || node == ownB || !node->IsVisible() || node->Type is NodeType.Collision or NodeType.NineGrid || (int)node->Type >= 1000)
             return;
 
@@ -481,7 +492,7 @@ public unsafe class DutyFinderModules : TweakBase
         {
             if (depth < 4)
                 for (var child = node->ChildNode; child != null; child = child->PrevSiblingNode)
-                    AccumulateAnchor(child, rowNode, ownA, ownB, minX, maxLeafWidth, ref anchor, ref style, ref styleX, depth + 1);
+                    AccumulateAnchor(child, rowNode, ownA, ownB, minX, maxLeafWidth, ref anchor, ref style, ref styleX, ref bmrOwnShown, depth + 1);
             return;
         }
 
