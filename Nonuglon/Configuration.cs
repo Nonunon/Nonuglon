@@ -55,10 +55,6 @@ public class Configuration : IPluginConfiguration
     /// <summary>Switch Pandora's Box's own Extract All off (runtime only) while ours is on.</summary>
     public bool ExtractAllMateriaDisablePandora { get; set; } = true;
 
-    public bool DesynthAllEnabled { get; set; } = false;
-    /// <summary>Switch Pandora's Box's own Desynth All off (runtime only) while ours is on.</summary>
-    public bool DesynthAllDisablePandora { get; set; } = true;
-
     public bool SearchInfoMenuEnabled { get; set; } = false;
     /// <summary>Chat 2's right-click integration for View Search Info, same
     /// independent-toggle relationship as AutoPillionChat2ContextMenuEnabled.</summary>

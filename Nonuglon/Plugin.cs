@@ -99,7 +99,6 @@ public sealed class Plugin : IDalamudPlugin
         Tweaks.Add(new AutoPillion());
         Tweaks.Add(new EntrustChocoboDuplicates());
         Tweaks.Add(new ExtractAllMateria());
-        Tweaks.Add(new DesynthAll());
         Tweaks.Add(new SearchInfoMenu());
         Tweaks.Add(new EstateTeleportation());
         Tweaks.Add(new NavigateFlag());
