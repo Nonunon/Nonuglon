@@ -20,7 +20,7 @@ namespace Nonuglon.Tweaks;
 public class Orbit : TweakBase
 {
     public override string Name => "Orbit";
-    public override string Description => "Walks (or flies) in a circle around where your target was, even after you untarget it. Requires the vnavmesh plugin.";
+    public override string Description => "Walks (or flies) in a circle around where your target was, even after you untarget it. Requires the vnavmesh or MappingTheRealm plugin.";
     public override TweakCategory Category => TweakCategory.Travel;
 
     public override bool ConfigEnabled
@@ -219,15 +219,15 @@ public class Orbit : TweakBase
     /// running re-centers on whatever is targeted now.</summary>
     private void Start()
     {
-        if (!VnavmeshIpc.IsLoaded) { Print($"{Name}: vnavmesh isn't loaded.", MessageKind.Failure); return; }
-        if (!VnavmeshIpc.IsReady()) { Print($"{Name}: vnavmesh's navmesh isn't ready yet.", MessageKind.Failure); return; }
+        if (!VnavmeshIpc.IsLoaded) { Print($"{Name}: needs vnavmesh or MappingTheRealm, and neither is available.", MessageKind.Failure); return; }
+        if (!VnavmeshIpc.IsReady()) { Print($"{Name}: {VnavmeshIpc.ProviderName}'s navmesh isn't ready yet.", MessageKind.Failure); return; }
         var player = Svc.Objects.LocalPlayer;
         if (player is null) { Print($"{Name}: not available right now.", MessageKind.Failure); return; }
         var target = Svc.Targets.Target;
         if (target is null || target.Address == player.Address) { Print($"{Name}: target something first.", MessageKind.Failure); return; }
         if (!running && (VnavmeshIpc.IsPathRunning() || VnavmeshIpc.IsPathfindInProgress()))
         {
-            Print($"{Name}: vnavmesh is already busy.", MessageKind.Failure);
+            Print($"{Name}: {VnavmeshIpc.ProviderName} is already busy.", MessageKind.Failure);
             return;
         }
 
@@ -329,7 +329,7 @@ public class Orbit : TweakBase
         {
             if (now - issuedAt < StartGraceMs) return;
             // Moving yourself (with vnavmesh set to cancel on input) or /vnav stop lands here.
-            Finish("vnavmesh stopped moving");
+            Finish($"{VnavmeshIpc.ProviderName} stopped moving");
             return;
         }
 
@@ -432,7 +432,7 @@ public class Orbit : TweakBase
         if (!VnavmeshIpc.IsLoaded)
         {
             ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
-            ImGui.TextColored(UiColors.Warning, "vnavmesh not detected - this tweak has no effect until it's installed and loaded.");
+            ImGui.TextColored(UiColors.Warning, VnavmeshIpc.MissingHint);
             ImGui.PopTextWrapPos();
         }
 

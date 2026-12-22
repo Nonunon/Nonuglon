@@ -10,10 +10,24 @@ namespace Nonuglon.Support;
 
 /// <summary>Thin wrapper over vnavmesh's IPC (names/signatures from its
 /// IPCProvider.cs). Every call is guarded: if vnavmesh is missing, mid-reload
-/// or its IPC changed shape, callers get null/false instead of an exception.</summary>
+/// or its IPC changed shape, callers get null/false instead of an exception.
+/// MappingTheRealm serves the same names while vnavmesh isn't loaded (its
+/// "/mtr vnavipc" bridge, on by default), so either plugin works.</summary>
 public static class VnavmeshIpc
 {
-    public static bool IsLoaded => PluginDetection.IsPluginLoaded(PluginDetection.VnavmeshInternalName);
+    public static bool IsLoaded => VnavmeshLoaded || BridgeLoaded;
+
+    /// <summary>The plugin answering the calls, for messages.</summary>
+    public static string ProviderName => BridgeLoaded ? "MappingTheRealm" : "vnavmesh";
+
+    /// <summary>Why IsLoaded is false, for the config window.</summary>
+    public static string MissingHint => PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName)
+        ? "MappingTheRealm is loaded but its vnavmesh bridge is off - turn it on with \"/mtr vnavipc on\" (or update it), or use vnavmesh."
+        : "Neither vnavmesh nor MappingTheRealm detected - this tweak has no effect until one of them is installed and loaded.";
+
+    private static bool VnavmeshLoaded => PluginDetection.IsPluginLoaded(PluginDetection.VnavmeshInternalName);
+    private static bool BridgeLoaded => !VnavmeshLoaded
+        && PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName) && isReady.HasFunction;
 
     // Created once instead of per call: this is hit several times a frame during a run.
     private static readonly ICallGateSubscriber<bool> isReady = Sub<bool>("vnavmesh.Nav.IsReady");
@@ -23,6 +37,7 @@ public static class VnavmeshIpc
     private static readonly ICallGateSubscriber<Vector3?> flagToPoint = Sub<Vector3?>("vnavmesh.Query.Mesh.FlagToPoint");
     private static readonly ICallGateSubscriber<Vector3, bool, float, Vector3?> pointOnFloor = Svc.PluginInterface.GetIpcSubscriber<Vector3, bool, float, Vector3?>("vnavmesh.Query.Mesh.PointOnFloor");
     private static readonly ICallGateSubscriber<Vector3, float, float, Vector3?> nearestPointReachable = Svc.PluginInterface.GetIpcSubscriber<Vector3, float, float, Vector3?>("vnavmesh.Query.Mesh.NearestPointReachable");
+    private static readonly ICallGateSubscriber<Vector3, float, float, Vector3?> nearestPoint = Svc.PluginInterface.GetIpcSubscriber<Vector3, float, float, Vector3?>("vnavmesh.Query.Mesh.NearestPoint");
     private static readonly ICallGateSubscriber<Vector3, float, bool, bool> isPointOnMesh = Svc.PluginInterface.GetIpcSubscriber<Vector3, float, bool, bool>("vnavmesh.Query.Mesh.IsPointOnMesh");
     private static readonly ICallGateSubscriber<List<Vector3>> listWaypoints = Sub<List<Vector3>>("vnavmesh.Path.ListWaypoints");
     private static readonly ICallGateSubscriber<object> stop = Sub<object>("vnavmesh.Path.Stop");
@@ -51,8 +66,19 @@ public static class VnavmeshIpc
 
     /// <summary>True if a mesh polygon lies within halfExtentY under/over p;
     /// allowUnreachable false limits it to vnavmesh's flood-filled reachable set.</summary>
-    public static bool IsPointOnMesh(Vector3 p, float halfExtentY, bool allowUnreachable) =>
-        Guard("Query.Mesh.IsPointOnMesh", () => isPointOnMesh.InvokeFunc(p, halfExtentY, allowUnreachable));
+    public static bool IsPointOnMesh(Vector3 p, float halfExtentY, bool allowUnreachable)
+    {
+        if (isPointOnMesh.HasFunction || !IsLoaded)
+            return Guard("Query.Mesh.IsPointOnMesh", () => isPointOnMesh.InvokeFunc(p, halfExtentY, allowUnreachable));
+
+        // MappingTheRealm's bridge lacks this one, so ask for the nearest point
+        // and check it's right here (it can lie outside the box).
+        const float slack = 0.25f;
+        var gate = allowUnreachable ? nearestPoint : nearestPointReachable;
+        return Guard("Query.Mesh.NearestPoint", () => gate.InvokeFunc(p, slack, halfExtentY)) is { } hit
+            && Vector2.Distance(new(hit.X, hit.Z), new(p.X, p.Z)) <= slack
+            && MathF.Abs(hit.Y - p.Y) <= halfExtentY;
+    }
 
     public static List<Vector3>? ListWaypoints() => Guard("Path.ListWaypoints", () => listWaypoints.InvokeFunc());
 

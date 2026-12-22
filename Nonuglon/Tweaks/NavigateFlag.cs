@@ -27,7 +27,7 @@ namespace Nonuglon.Tweaks;
 public unsafe class NavigateFlag : TweakBase
 {
     public override string Name => "Navigate to Flag";
-    public override string Description => "Travels to your map flag using vnavmesh, mounting (and flying) when possible. Requires the vnavmesh plugin.";
+    public override string Description => "Travels to your map flag using vnavmesh, mounting (and flying) when possible. Requires the vnavmesh or MappingTheRealm plugin.";
     public override TweakCategory Category => TweakCategory.Travel;
 
     public override bool ConfigEnabled
@@ -100,7 +100,7 @@ public unsafe class NavigateFlag : TweakBase
         if (!watchingPending) return;
         StopPendingWatch();
         VnavmeshIpc.Stop();
-        Svc.Log.Warning("[NavFlag] Unloaded while a vnavmesh pathfind was still computing; it may start moving once done (use /vnav stop).");
+        Svc.Log.Warning("[NavFlag] Unloaded while a pathfind was still computing; it may start moving once done (stop it from vnavmesh/MappingTheRealm).");
     }
 
     public override bool HasWarning => Enabled && !VnavmeshIpc.IsLoaded;
@@ -134,7 +134,7 @@ public unsafe class NavigateFlag : TweakBase
             Retarget();
             return;
         }
-        if (!VnavmeshIpc.IsLoaded) { Print($"{Name}: vnavmesh isn't loaded.", MessageKind.Failure); return; }
+        if (!VnavmeshIpc.IsLoaded) { Print($"{Name}: needs vnavmesh or MappingTheRealm, and neither is available.", MessageKind.Failure); return; }
         if (!VnavmeshIpc.IsReady())
         {
             if (!readyWaiting) BeginReadyWait();
@@ -145,7 +145,7 @@ public unsafe class NavigateFlag : TweakBase
         if (VnavmeshIpc.IsPathRunning() || VnavmeshIpc.IsPathfindInProgress())
         {
             // Someone else (another plugin, a manual /vnav) is driving; don't fight it.
-            Print($"{Name}: vnavmesh is already busy.", MessageKind.Failure);
+            Print($"{Name}: {VnavmeshIpc.ProviderName} is already busy.", MessageKind.Failure);
             return;
         }
         if (Svc.Objects.LocalPlayer is null) { Print($"{Name}: not available right now.", MessageKind.Failure); return; }
@@ -207,7 +207,7 @@ public unsafe class NavigateFlag : TweakBase
         else if (now >= readyDeadline)
         {
             CancelReadyWait();
-            Print($"{Name}: vnavmesh's navmesh isn't ready yet.", MessageKind.Failure);
+            Print($"{Name}: {VnavmeshIpc.ProviderName}'s navmesh isn't ready yet.", MessageKind.Failure);
         }
     }
 
@@ -371,7 +371,7 @@ public unsafe class NavigateFlag : TweakBase
         EnterPhase(Phase.Pathing);
         issuePending = VnavmeshIpc.IsPathfindInProgress();
         if (issuePending) return;
-        if (!VnavmeshIpc.PathfindAndMoveTo(destination, flying)) Finish("vnavmesh refused the path");
+        if (!VnavmeshIpc.PathfindAndMoveTo(destination, flying)) Finish($"{VnavmeshIpc.ProviderName} refused the path");
     }
 
     /// <summary>The single exit point: unsubscribes, and stops vnavmesh only if
@@ -704,7 +704,7 @@ public unsafe class NavigateFlag : TweakBase
         if (!VnavmeshIpc.IsLoaded)
         {
             ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
-            ImGui.TextColored(UiColors.Warning, "vnavmesh not detected - this tweak has no effect until it's installed and loaded.");
+            ImGui.TextColored(UiColors.Warning, VnavmeshIpc.MissingHint);
             ImGui.PopTextWrapPos();
         }
 
@@ -918,7 +918,7 @@ public unsafe class NavigateFlag : TweakBase
         debugHeader = $"Both vnavmesh and this tweak read the same flag marker (AgentMap.FlagMapMarkers[0]); only the floor pick differs. "
             + $"Flag zone {marker.TerritoryId} vs current {Svc.ClientState.TerritoryType}{(sameZone ? "" : " (DIFFERENT zone, this tweak refuses; vnavmesh doesn't check)")}. "
             + $"Zone mountable: {Player.CanMount}, flyable (pre-mount guess): {ZoneLooksFlyable}, can fly now: {Player.CanFly}. "
-            + (vnavReady ? $"vnavmesh path running: {VnavmeshIpc.IsPathRunning()}." : "vnavmesh not loaded/ready, picks unavailable.");
+            + (vnavReady ? $"Navmesh from {VnavmeshIpc.ProviderName}, path running: {VnavmeshIpc.IsPathRunning()}." : "navmesh not loaded/ready, picks unavailable.");
 
         AddRow("Flag", new(flag.X, float.NaN, flag.Y), reachable: "-", source: "-");
         AddRow("You", you, reachable: "-", source: "-");
