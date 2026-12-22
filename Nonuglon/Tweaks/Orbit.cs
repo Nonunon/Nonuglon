@@ -86,7 +86,7 @@ public class Orbit : TweakBase
         Finish("tweak disabled", quiet: true);
     }
 
-    public override bool HasWarning => Enabled && !VnavmeshIpc.IsLoaded;
+    public override bool HasWarning => Enabled && !VnavmeshIpc.IsWorking;
 
     public override void HandleCommand(string[] args)
     {
@@ -429,12 +429,7 @@ public class Orbit : TweakBase
     {
         var config = Plugin.Configuration;
 
-        if (!VnavmeshIpc.IsLoaded)
-        {
-            ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
-            ImGui.TextColored(UiColors.Warning, VnavmeshIpc.MissingHint);
-            ImGui.PopTextWrapPos();
-        }
+        NavmeshStatus.Draw();
 
         var clockwise = config.OrbitClockwise;
         if (ImGui.Checkbox("Clockwise##Orbit", ref clockwise)) Reverse();

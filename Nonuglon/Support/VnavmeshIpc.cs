@@ -20,14 +20,46 @@ public static class VnavmeshIpc
     /// <summary>The plugin answering the calls, for messages.</summary>
     public static string ProviderName => BridgeLoaded ? "MappingTheRealm" : "vnavmesh";
 
-    /// <summary>Why IsLoaded is false, for the config window.</summary>
-    public static string MissingHint => PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName)
-        ? "MappingTheRealm is loaded but its vnavmesh bridge is off - turn it on with \"/mtr vnavipc on\" (or update it), or use vnavmesh."
-        : "Neither vnavmesh nor MappingTheRealm detected - this tweak has no effect until one of them is installed and loaded.";
+    public static bool VnavmeshLoaded => PluginDetection.IsPluginLoaded(PluginDetection.VnavmeshInternalName);
+    public static bool MappingTheRealmLoaded => PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName);
+    private static bool BridgeLoaded => !VnavmeshLoaded && MappingTheRealmLoaded && isReady.HasFunction;
 
-    private static bool VnavmeshLoaded => PluginDetection.IsPluginLoaded(PluginDetection.VnavmeshInternalName);
-    private static bool BridgeLoaded => !VnavmeshLoaded
-        && PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName) && isReady.HasFunction;
+    /// <summary>Whichever plugin is in use has every call we need and answers
+    /// one. Stricter than IsLoaded; for status display, so checked twice a second.</summary>
+    public static bool IsWorking
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (now < nextProbe) return working;
+            nextProbe = now + 500;
+            return working = Probe();
+        }
+    }
+
+    private static long nextProbe;
+    private static bool working;
+
+    // IsPointOnMesh is left out: MappingTheRealm lacks it and we work around that.
+    private static bool Probe()
+    {
+        if (!IsLoaded) return false;
+        if (!(isReady.HasFunction && isPathRunning.HasFunction && pathfindInProgress.HasFunction && pathfindAndMoveTo.HasFunction
+            && flagToPoint.HasFunction && pointOnFloor.HasFunction && nearestPointReachable.HasFunction && listWaypoints.HasFunction
+            && pathfindCancelable.HasFunction && stop.HasAction && moveTo.HasAction)) return false;
+        try { isReady.InvokeFunc(); return true; }
+        catch (Exception ex)
+        {
+            Svc.Log.Verbose($"[vnavmesh IPC] status check failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>What to do when IsWorking is false, for the config window.</summary>
+    public static string ProblemHint =>
+        VnavmeshLoaded ? "vnavmesh is loaded but isn't answering properly - try reloading or updating it."
+        : MappingTheRealmLoaded ? "MappingTheRealm is loaded but its vnavmesh IPC is off or incomplete - try \"/mtr vnavipc on\", updating it, or using vnavmesh."
+        : "Neither vnavmesh nor MappingTheRealm detected - this tweak has no effect until one of them is installed and loaded.";
 
     // Created once instead of per call: this is hit several times a frame during a run.
     private static readonly ICallGateSubscriber<bool> isReady = Sub<bool>("vnavmesh.Nav.IsReady");

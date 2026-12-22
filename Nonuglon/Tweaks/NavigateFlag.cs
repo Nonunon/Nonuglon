@@ -103,7 +103,7 @@ public unsafe class NavigateFlag : TweakBase
         Svc.Log.Warning("[NavFlag] Unloaded while a pathfind was still computing; it may start moving once done (stop it from vnavmesh/MappingTheRealm).");
     }
 
-    public override bool HasWarning => Enabled && !VnavmeshIpc.IsLoaded;
+    public override bool HasWarning => Enabled && !VnavmeshIpc.IsWorking;
 
     public override void HandleCommand(string[] args)
     {
@@ -701,12 +701,7 @@ public unsafe class NavigateFlag : TweakBase
     {
         var config = Plugin.Configuration;
 
-        if (!VnavmeshIpc.IsLoaded)
-        {
-            ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
-            ImGui.TextColored(UiColors.Warning, VnavmeshIpc.MissingHint);
-            ImGui.PopTextWrapPos();
-        }
+        NavmeshStatus.Draw();
 
         var useMount = config.NavigateFlagUseMount;
         if (ImGui.Checkbox("Mount up first##NavigateFlag", ref useMount))
