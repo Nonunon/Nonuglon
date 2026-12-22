@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="ECommons" Version="3.2.1.26" />
-    <PackageReference Include="KamiToolKit" Version="2.2.65" />
+    <PackageReference Include="KamiToolKit" Version="3.0.74" />
   </ItemGroup>
 
   <!-- Dev plugins read their icon from images/icon.png next to the DLL;

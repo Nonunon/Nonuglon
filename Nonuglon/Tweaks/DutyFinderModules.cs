@@ -8,9 +8,9 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
 using ECommons.DalamudServices;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using KamiToolKit.Controllers;
-using KamiToolKit.Enums;
-using KamiToolKit.Nodes;
+using KamiToolKit.Services.Controllers;
+using KamiToolKit.Core.Enums;
+using KamiToolKit.UI.Nodes;
 using Lumina.Excel.Sheets;
 using Lumina.Text.ReadOnly;
 using Nonuglon.Support;
@@ -146,9 +146,9 @@ public unsafe class DutyFinderModules : TweakBase
             var controller = new AddonController
             {
                 AddonName = name,
-                OnSetup = _ => stale = true, // re-read the modules each time the window opens
+                OnPostSetup = _ => stale = true, // re-read the modules each time the window opens
                 OnFinalize = addon => DisposeLabels((nint)addon),
-                OnUpdate = OnUpdate,
+                OnPostUpdate = OnUpdate,
             };
             controller.Enable();
             controllers.Add(controller);

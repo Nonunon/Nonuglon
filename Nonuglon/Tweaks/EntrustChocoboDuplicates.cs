@@ -10,8 +10,8 @@ using ECommons.UIHelpers.AddonMasterImplementations;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Dalamud.Interface.Utility;
 using FFXIVClientStructs.FFXIV.Client.UI;
-using KamiToolKit.Controllers;
-using KamiToolKit.Nodes;
+using KamiToolKit.Services.Controllers;
+using KamiToolKit.UI.Nodes.Components;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
@@ -111,9 +111,9 @@ public unsafe class EntrustChocoboDuplicates : TweakBase
         controller = new AddonController
         {
             AddonName = AetherBagsSaddlebagAddonName,
-            OnSetup = OnSetup,
+            OnPostSetup = OnSetup,
             OnFinalize = _ => DisposeButton(),
-            OnUpdate = OnUpdate,
+            OnPostUpdate = OnUpdate,
         };
         controller.Enable();
     }
