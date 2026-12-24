@@ -316,9 +316,11 @@ public unsafe class GridaniaTrips : IMiniTweak
 
         ImGui.BeginDisabled(IsRunning || !MappingTheRealmIpc.IsAvailable);
         if (ImGui.Button("Inn & bell##GridaniaTrips")) Start(Trip.Inn);
+        CommandTooltip("inn");
         ImGui.SameLine();
         ImGui.BeginDisabled(!AutoRetainerIpc.CanDeliver);
         if (ImGui.Button("GC delivery##GridaniaTrips")) Start(Trip.GrandCompany);
+        CommandTooltip("gc");
         ImGui.EndDisabled();
         ImGui.EndDisabled();
 
@@ -330,6 +332,12 @@ public unsafe class GridaniaTrips : IMiniTweak
         if (IsRunning) ImGui.TextDisabled($"Currently {Describe(step)}...");
         ImGui.EndDisabled();
         ImGui.Unindent();
+    }
+
+    /// <summary>Shown on a greyed-out button too.</summary>
+    private void CommandTooltip(string subcommand)
+    {
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip($"/{CommandName} {subcommand}");
     }
 
     /// <summary>Same dots as NavmeshStatus: green answers our calls, yellow is
