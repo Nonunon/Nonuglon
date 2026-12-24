@@ -14,6 +14,7 @@ public static class PluginDetection
     public const string VnavmeshInternalName = "vnavmesh";
     public const string MappingTheRealmInternalName = "MappingTheRealm";
     public const string BossModInternalName = "BossMod";
+    public const string AutoRetainerInternalName = "AutoRetainer";
 
     private static HashSet<string>? loaded, installed;
     private static bool subscribed;
