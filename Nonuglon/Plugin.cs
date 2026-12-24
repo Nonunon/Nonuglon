@@ -38,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly InactiveFps inactiveFps = new();
     private readonly RenderToggle renderToggle = new();
+    private readonly GridaniaTrips gridaniaTrips = new();
 
     public Plugin()
     {
@@ -85,6 +86,12 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = $"Alias for /Nonuglon {renderToggle.CommandName}. With no arguments, flips 3D rendering directly (Commands and the mini-tweak must both be on)."
         });
 
+        CommandManager.AddHandler($"/{gridaniaTrips.CommandName}", new CommandInfo(
+            (_, args) => gridaniaTrips.HandleCommand(args.Split(' ', StringSplitOptions.RemoveEmptyEntries)))
+        {
+            HelpMessage = $"Alias for /Nonuglon {gridaniaTrips.CommandName}. See /Nonuglon help."
+        });
+
         // Tell the UI system that we want our windows to be drawn through the window system
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
 
@@ -104,7 +111,7 @@ public sealed class Plugin : IDalamudPlugin
         Tweaks.Add(new Orbit());
         Tweaks.Add(new DutyFinderModules());
         Tweaks.Add(new HotbarClickFeedback());
-        Tweaks.Add(new Commands(inactiveFps, renderToggle));
+        Tweaks.Add(new Commands(inactiveFps, renderToggle, gridaniaTrips));
 
         foreach (var tweak in Tweaks)
         {
@@ -118,6 +125,7 @@ public sealed class Plugin : IDalamudPlugin
         // nested routing and the raw commands registered above.
         tweakCommands[inactiveFps.CommandName] = inactiveFps.HandleCommand;
         tweakCommands[renderToggle.CommandName] = renderToggle.HandleCommand;
+        tweakCommands[gridaniaTrips.CommandName] = gridaniaTrips.HandleCommand;
 
         Log.Information($"{PluginInterface.Manifest.Name} v{PluginInterface.Manifest.AssemblyVersion} loaded. " +
             string.Join(", ", Tweaks.ConvertAll(tweak => $"{tweak.Name}={tweak.ConfigEnabled}")));
@@ -142,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandNameAlias);
         CommandManager.RemoveHandler($"/{inactiveFps.CommandName}");
         CommandManager.RemoveHandler($"/{renderToggle.CommandName}");
+        CommandManager.RemoveHandler($"/{gridaniaTrips.CommandName}");
 
         KamiToolKitHost.Dispose();
         PluginDetection.Dispose();

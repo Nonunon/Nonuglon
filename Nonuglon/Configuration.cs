@@ -131,6 +131,9 @@ public class Configuration : IPluginConfiguration
     /// persisted - RenderDisableManager doesn't survive a restart either.</summary>
     public bool RenderToggleEnabled { get; set; } = false;
 
+    /// <summary>Gridania Trips' own on/off, same relationship as InactiveFpsEnabled.</summary>
+    public bool GridaniaTripsEnabled { get; set; } = false;
+
     // The below exists just to make saving less cumbersome
     public void Save()
     {
