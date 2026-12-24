@@ -22,6 +22,7 @@ My own personal grab-bag of tweaks. Just the handful of things I actually wanted
 - **Commands** - a grab-bag of tiny single-setting "mini-tweaks".
   - **Inactive Window FPS Throttle** - a toggle for the game's own "Limit frame rate when client is inactive." System Configuration setting.
   - **Render Toggle** - "Disable 3D world rendering". Shows a "Render Off" entry in the server info bar (click to re-enable) whenever active.
+  - **Gridania Trips** - one-press trips from anywhere to the Gridania inn's summoning bell, or to the Twin Adder counter to start AutoRetainer's Expert Delivery. Requires MappingTheRealm, plus AutoRetainer for deliveries.
 
 Right-click (context menu) entries added by this plugin have a green "N" badge.
 
@@ -101,6 +102,12 @@ Each tweak's own on/off/toggle command always works, but any subcommand beyond t
 /rendertoggle <on|off|toggle>                      same as /Nonuglon rendertoggle - a shorter standalone alias
 /rendertoggle now <on|off|toggle>
 /rendertoggle                                      no arguments: flips 3D rendering directly (Commands and the mini-tweak must both already be on)
+
+/Nonuglon gridania <on|off|toggle>                 enables the mini-tweak itself; also under /Nonuglon commands gridania
+/Nonuglon gridania inn                             travel to the Gridania inn and open its summoning bell
+/Nonuglon gridania gc                              travel to the Twin Adder counter and start AutoRetainer's Expert Delivery
+/Nonuglon gridania stop
+/gridania <on|off|toggle|inn|gc|stop>              same as /Nonuglon gridania - a shorter standalone alias
 ```
 
 </details>
