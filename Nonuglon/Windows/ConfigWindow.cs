@@ -243,7 +243,8 @@ public class ConfigWindow : Window, IDisposable
         ImGui.PopTextWrapPos();
         ImGui.Spacing();
 
-        var enabled = tweak.Enabled;
+        // Stays ticked while a failed start is pending, so unticking cancels it.
+        var enabled = tweak.Enabled || tweak.StartFailed;
         if (ImGui.Checkbox($"Enabled##{tweak.GetType().Name}", ref enabled))
         {
             tweak.SetEnabled(enabled);
@@ -251,7 +252,9 @@ public class ConfigWindow : Window, IDisposable
 
         ImGui.SameLine();
         var (_, statusColor) = StatusDot(tweak);
-        ImGui.TextColored(statusColor, tweak.Enabled ? (tweak.HasWarning ? "\u25cf On (see below)" : "\u25cf On") : "\u25cb Off");
+        ImGui.TextColored(statusColor, tweak.StartFailed ? "\u25cf Not working" : tweak.Enabled ? (tweak.HasWarning ? "\u25cf On (see below)" : "\u25cf On") : "\u25cb Off");
+
+        if (tweak.StartFailed) DrawStartFailure(tweak);
 
         ImGui.Spacing();
         ImGui.Indent();
@@ -261,11 +264,23 @@ public class ConfigWindow : Window, IDisposable
         ImGui.EndChild();
     }
 
+    private static void DrawStartFailure(TweakBase tweak)
+    {
+        ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
+        ImGui.TextColored(UiColors.Warning, tweak.Retrying
+            ? "Dalamud couldn't hook the game for this tweak. Retrying automatically..."
+            : "This tweak couldn't start (see /xllog). Try again, or restart the game if it keeps failing.");
+        ImGui.PopTextWrapPos();
+        if (ImGui.Button($"Try again##{tweak.GetType().Name}"))
+            tweak.EnableTweak(announceFailure: false);
+    }
+
     /// <summary>Shared status-dot glyph+color so the sidebar and detail pane
     /// never disagree. Always the same circle glyph (FFXIV's font lacks a
     /// warning-triangle) - warning is conveyed by color alone.</summary>
     private static (string Glyph, Vector4 Color) StatusDot(TweakBase tweak)
     {
+        if (tweak.StartFailed) return ("\u25cf", UiColors.Warning);
         if (!tweak.Enabled) return ("\u25cb", UiColors.Disabled);
         return ("\u25cf", tweak.HasWarning ? UiColors.Warning : UiColors.Enabled);
     }

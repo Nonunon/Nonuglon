@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using ECommons.DalamudServices;
 using Nonuglon.Support;
 using static Nonuglon.Support.CommandText;
@@ -16,6 +17,15 @@ public abstract class TweakBase : IDisposable
     /// <summary>Sidebar group the config window lists this tweak under.</summary>
     public abstract TweakCategory Category { get; }
     public bool Enabled { get; private set; }
+
+    /// <summary>Switched on, but the last attempt to start it failed.</summary>
+    public bool StartFailed { get; private set; }
+
+    /// <summary>StartFailed, with another automatic attempt still to come.</summary>
+    public bool Retrying => retryCts != null;
+
+    private CancellationTokenSource? retryCts;
+    private int retriesUsed;
 
     /// <summary>Persisted on/off flag, backed by its own Configuration property.
     /// Owning it here (not in Plugin.cs/ConfigWindow.cs) is what lets
@@ -42,10 +52,11 @@ public abstract class TweakBase : IDisposable
             return;
         }
 
-        var previous = Enabled;
+        // Turning off a tweak that failed to start is a change worth confirming too.
+        var previous = Enabled || (!enabled && StartFailed);
         SetEnabled(enabled);
         if (enabled && !Enabled)
-            Print($"{Name}: failed to enable, see /xllog for details.", MessageKind.Failure);
+            Print(Retrying ? $"{Name}: couldn't start yet, retrying." : $"{Name}: failed to enable, see /xllog for details.", MessageKind.Failure);
         else
             ReportStateChange(Name, previous, Enabled);
     }
@@ -57,29 +68,70 @@ public abstract class TweakBase : IDisposable
     {
         ConfigEnabled = enabled;
         Plugin.Configuration.Save();
-        if (enabled) EnableTweak();
+        if (enabled) EnableTweak(announceFailure: false);
         else DisableTweak();
     }
 
-    public void EnableTweak()
+    /// <summary>announceFailure is off when the caller shows the failure itself.
+    /// Running out of retries is always announced, since that comes later.</summary>
+    public void EnableTweak(bool announceFailure = true)
     {
         if (Enabled) return;
+        CancelRetry();
+        retriesUsed = 0;
+        TryEnable(announceFailure);
+    }
 
+    // One tweak failing to hook shouldn't take the whole plugin down with it.
+    // Enable() can run again after a retry, so anything that can throw goes first in it.
+    private void TryEnable(bool announceFailure)
+    {
         try
         {
             Enable();
             Enabled = true;
+            StartFailed = false;
+            if (retriesUsed > 0) Svc.Log.Information($"[{Name}] Started on retry {retriesUsed}.");
         }
         catch (Exception ex)
         {
-            // A single tweak failing to hook (e.g. Reloaded.Hooks can't find a nearby
-            // trampoline slot) shouldn't take the whole plugin down with it.
+            StartFailed = true;
+            if (HookRetry.IsTransient(ex) && retriesUsed < HookRetry.Delays.Length)
+            {
+                ScheduleRetry();
+                return;
+            }
+
             Svc.Log.Error(ex, $"[{Name}] Failed to enable, leaving it off.");
+            if (announceFailure || retriesUsed > 0)
+                Print($"{Name} couldn't start. Try again from /Nonuglon, or restart the game.", MessageKind.Failure);
         }
+    }
+
+    private void ScheduleRetry()
+    {
+        var delay = HookRetry.Delays[retriesUsed++];
+        Svc.Log.Warning($"[{Name}] No memory free for its hook, retry {retriesUsed}/{HookRetry.Delays.Length} in {delay.TotalSeconds:0}s.");
+        var cts = retryCts = new CancellationTokenSource();
+        Svc.Framework.RunOnTick(() =>
+        {
+            if (cts.IsCancellationRequested) return;
+            retryCts = null;
+            cts.Dispose();
+            TryEnable(announceFailure: true);
+        }, delay, cancellationToken: cts.Token);
+    }
+
+    private void CancelRetry()
+    {
+        retryCts?.Cancel();
+        retryCts = null;
     }
 
     public void DisableTweak()
     {
+        CancelRetry();
+        StartFailed = false;
         if (!Enabled) return;
 
         try
