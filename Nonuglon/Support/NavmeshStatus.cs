@@ -8,7 +8,7 @@ namespace Nonuglon.Support;
 /// (or idle) while the other one covers, yellow is a problem.</summary>
 public static class NavmeshStatus
 {
-    private static readonly Vector4 Broken = new(1f, 0.85f, 0.2f, 1f);
+    internal static readonly Vector4 Broken = new(1f, 0.85f, 0.2f, 1f);
 
     public static void Draw()
     {
@@ -50,7 +50,7 @@ public static class NavmeshStatus
     private static string MeshNote => VnavmeshIpc.IsReady() ? "" : " This zone's navmesh isn't ready yet.";
 
     /// <summary>No color: the hollow grey "off" dot.</summary>
-    private static void Dot(string name, Vector4? color, string tip)
+    internal static void Dot(string name, Vector4? color, string tip)
     {
         ImGui.BeginGroup();
         ImGui.TextColored(color ?? UiColors.Disabled, color is null ? "\u25cb" : "\u25cf");

@@ -17,10 +17,38 @@ public static class MappingTheRealmIpc
         Svc.PluginInterface.GetIpcSubscriber<uint, Vector3, object?, Task>("MappingTheRealm.PathTo");
     private static readonly ICallGateSubscriber<uint, Vector3, uint, float, object?, Task> pathToInteractable =
         Svc.PluginInterface.GetIpcSubscriber<uint, Vector3, uint, float, object?, Task>("MappingTheRealm.PathToInteractable");
+    private static readonly ICallGateSubscriber<bool> isPathing = Svc.PluginInterface.GetIpcSubscriber<bool>("MappingTheRealm.IsPathing");
     private static readonly ICallGateSubscriber<object> stop = Svc.PluginInterface.GetIpcSubscriber<object>("MappingTheRealm.Stop");
 
     public static bool IsAvailable =>
         PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName) && pathTo.HasFunction && pathToInteractable.HasFunction;
+
+    /// <summary>Has every call we need and answers one. For status display, so
+    /// checked twice a second.</summary>
+    public static bool IsWorking
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (now < nextProbe) return working;
+            nextProbe = now + 500;
+            return working = Probe();
+        }
+    }
+
+    private static long nextProbe;
+    private static bool working;
+
+    private static bool Probe()
+    {
+        if (!IsAvailable) return false;
+        try { isPathing.InvokeFunc(); return true; }
+        catch (Exception ex)
+        {
+            Svc.Log.Verbose($"[MTR IPC] status check failed: {ex.Message}");
+            return false;
+        }
+    }
 
     /// <summary>Travels to a point in any zone. The task ends on arrival, or faults
     /// with MTR's reason. It waits for the navmesh by itself.</summary>

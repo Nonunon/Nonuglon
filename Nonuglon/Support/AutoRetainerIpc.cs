@@ -15,6 +15,33 @@ public static class AutoRetainerIpc
 
     public static bool CanDeliver => IsLoaded && enqueueInitiation.HasAction;
 
+    /// <summary>Has every call we need and answers one. For status display, so
+    /// checked twice a second.</summary>
+    public static bool IsWorking
+    {
+        get
+        {
+            var now = Environment.TickCount64;
+            if (now < nextProbe) return working;
+            nextProbe = now + 500;
+            return working = Probe();
+        }
+    }
+
+    private static long nextProbe;
+    private static bool working;
+
+    private static bool Probe()
+    {
+        if (!CanDeliver) return false;
+        try { isBusy.InvokeFunc(); return true; }
+        catch (Exception ex)
+        {
+            Svc.Log.Verbose($"[AutoRetainer IPC] status check failed: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Also true while Lifestream is busy, which AutoRetainer counts as its own.</summary>
     public static bool IsBusy()
     {
