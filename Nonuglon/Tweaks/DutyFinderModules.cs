@@ -587,6 +587,15 @@ public unsafe class DutyFinderModules : TweakBase
 
     public override void DrawOptions()
     {
+        if (KamiToolKitHost.Retrying || KamiToolKitHost.Failed)
+        {
+            ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
+            ImGui.TextColored(UiColors.Warning, KamiToolKitHost.Retrying
+                ? "Labels can't show yet: KamiToolKit couldn't start. Retrying automatically..."
+                : "Labels can't show: KamiToolKit couldn't start (see /xllog). Restarting the game should fix it.");
+            ImGui.PopTextWrapPos();
+        }
+
         Legend("VBM", CompleteColor, "has modules");
         Legend("VBM", IncompleteColor, "at least one module is marked incomplete");
         Legend("VBM", PackColor, "at least one module comes from a module pack, in that pack's color:");
@@ -750,7 +759,7 @@ public unsafe class DutyFinderModules : TweakBase
     }
 
     public override bool HasWarning => Enabled &&
-        (!IsBossModAvailable || BossModModules.LastError != null
+        (KamiToolKitHost.Failed || KamiToolKitHost.Retrying || !IsBossModAvailable || BossModModules.LastError != null
             || (BmrMode != BmrTagMode.Off && BmrModules.LastError != null)
             || (!IsBmrInstalled && Plugin.Configuration.DutyFinderModulesBmr != BmrTagMode.Off)
             || (IsBmrRunning && IsBossModAvailable));

@@ -71,8 +71,8 @@ public unsafe class EntrustChocoboDuplicates : TweakBase
 
     private static bool UseNativeButton => Plugin.Configuration.EntrustChocoboNativeButton;
 
-    // Falls back to the ImGui button when KamiToolKit failed to initialize.
-    private static bool NativeActive => UseNativeButton && !KamiToolKitHost.Failed;
+    // Falls back to the ImGui button while KamiToolKit isn't working.
+    private static bool NativeActive => UseNativeButton && !KamiToolKitHost.Failed && !KamiToolKitHost.Retrying;
 
     // Native (KamiToolKit) or ImGui button, per config; the other one is torn down.
     private void ApplyMode()
@@ -163,10 +163,12 @@ public unsafe class EntrustChocoboDuplicates : TweakBase
         }
         ImGui.TextDisabled("Off draws the button with ImGui instead.");
 
-        if (UseNativeButton && KamiToolKitHost.Failed)
+        if (UseNativeButton && !NativeActive)
         {
             ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
-            ImGui.TextDisabled("KamiToolKit failed to initialize (see /xllog), so the ImGui button is being used instead.");
+            ImGui.TextDisabled(KamiToolKitHost.Retrying
+                ? "KamiToolKit couldn't start yet and is retrying, so the ImGui button is being used for now."
+                : "KamiToolKit failed to initialize (see /xllog), so the ImGui button is being used instead.");
             ImGui.PopTextWrapPos();
         }
 
