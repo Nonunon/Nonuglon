@@ -117,14 +117,7 @@ public unsafe class GridaniaTrips : IMiniTweak
         Svc.Framework.Update -= OnUpdate;
         step = Step.Idle;
 
-        if (route is { IsCompleted: false } pending)
-        {
-            MappingTheRealmIpc.Stop();
-            // MTR ignores a stop that arrives before it has registered the route, so ask once more.
-            Svc.Framework.RunOnTick(() => { if (!pending.IsCompleted) MappingTheRealmIpc.Stop(); }, TimeSpan.FromMilliseconds(500));
-            // Observe the cancellation, nobody awaits this task any more.
-            pending.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
-        }
+        MappingTheRealmIpc.StopRoute(route);
 
         Svc.Log.Debug($"[Gridania] finished: {reason}");
         if (!quiet) Print($"{Name}: {reason}.", kind);
