@@ -17,6 +17,8 @@ public static class MappingTheRealmIpc
         Svc.PluginInterface.GetIpcSubscriber<uint, Vector3, object?, Task>("MappingTheRealm.PathTo");
     private static readonly ICallGateSubscriber<uint, Vector3, uint, float, object?, Task> pathToInteractable =
         Svc.PluginInterface.GetIpcSubscriber<uint, Vector3, uint, float, object?, Task>("MappingTheRealm.PathToInteractable");
+    private static readonly ICallGateSubscriber<uint, object?, Task> pathToTerritory =
+        Svc.PluginInterface.GetIpcSubscriber<uint, object?, Task>("MappingTheRealm.PathToTerritory");
     private static readonly ICallGateSubscriber<Task> pathToMapFlag = Svc.PluginInterface.GetIpcSubscriber<Task>("MappingTheRealm.PathToMapFlag");
     private static readonly ICallGateSubscriber<uint, Vector3, float, bool, object?, Task> pathToArea =
         Svc.PluginInterface.GetIpcSubscriber<uint, Vector3, float, bool, object?, Task>("MappingTheRealm.PathToArea");
@@ -26,7 +28,7 @@ public static class MappingTheRealmIpc
     private static readonly ICallGateSubscriber<object> stop = Svc.PluginInterface.GetIpcSubscriber<object>("MappingTheRealm.Stop");
 
     public static bool IsAvailable =>
-        PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName) && pathTo.HasFunction && pathToInteractable.HasFunction;
+        PluginDetection.IsPluginLoaded(PluginDetection.MappingTheRealmInternalName) && pathTo.HasFunction && pathToInteractable.HasFunction && pathToTerritory.HasFunction;
 
     public static bool CanTravelToFlag => IsAvailable && pathToMapFlag.HasFunction && pathToArea.HasFunction;
 
@@ -61,7 +63,11 @@ public static class MappingTheRealmIpc
     /// with MTR's reason. It waits for the navmesh by itself.</summary>
     public static Task PathTo(uint territory, Vector3 position) => Start(() => pathTo.InvokeFunc(territory, position, null));
 
-    /// <summary>Same, ending within interaction range of an NPC or object.</summary>
+    /// <summary>Same, ending as soon as it's in the zone. Gets into inn rooms too,
+    /// talking to the innkeeper by itself.</summary>
+    public static Task PathToTerritory(uint territory) => Start(() => pathToTerritory.InvokeFunc(territory, null));
+
+    /// <summary>Travels to within interaction range of an NPC or object.</summary>
     public static Task PathToInteractable(uint territory, Vector3 position, uint baseId) =>
         Start(() => pathToInteractable.InvokeFunc(territory, position, baseId, 0f, null));
 

@@ -20,8 +20,8 @@ namespace Nonuglon.Tweaks;
 /// <summary>Port of NavigateToGridaniaInn.lua and NavigateToGridaniaGCandDeliveroo.lua:
 /// one-press trips to the Gridania inn's summoning bell, or to the Twin Adder
 /// counter with AutoRetainer's Expert Delivery started. MappingTheRealm does the
-/// travelling (teleport, aethernet, walking, leaving the inn room), so the scripts'
-/// per-zone Lifestream steps are gone; this only handles the innkeeper and the bell. Same shape
+/// travelling (teleport, aethernet, walking, getting in and out of the inn room), so
+/// the scripts' per-zone Lifestream steps are gone; this only handles the bell. Same shape
 /// as NavigateFlag: Framework.Update per run, every exit through Finish().</summary>
 public unsafe class GridaniaTrips : IMiniTweak
 {
@@ -50,17 +50,15 @@ public unsafe class GridaniaTrips : IMiniTweak
     // Ids and positions are from the game's own data, so any client language works.
     private const uint NewGridania = 132;
     private const uint InnRoom = 179;
-    private const uint InnkeeperId = 1000102; // Antoinaut
-    private const uint InnBellId = 2000403;   // Summoning Bell
+    private const uint InnBellId = 2000403; // Summoning Bell
     private const byte TwinAdder = 2;
-    private static readonly Vector3 InnkeeperPos = new(23.697f, -8.072f, 100.084f);
     private static readonly Vector3 InnBellPos = new(-2.44f, 0f, 5.04f);
     // The script's spot: in reach of both the quartermaster and the personnel officer.
     private static readonly Vector3 CounterPos = new(-67.457f, -0.502f, -8.274f);
 
     private enum Trip { Inn, GrandCompany }
 
-    private enum Step { Idle, ClosingRetainers, ToInnkeeper, EnteringRoom, ToBell, UsingBell, ToCounter, StartingDelivery }
+    private enum Step { Idle, ClosingRetainers, ToInn, ToBell, UsingBell, ToCounter, StartingDelivery }
 
     // For everything but the travel steps, which MTR times out itself. Covers a loading screen.
     private const long StepTimeoutMs = 45000;
@@ -128,7 +126,7 @@ public unsafe class GridaniaTrips : IMiniTweak
         nextClick = 0;
         route = next switch
         {
-            Step.ToInnkeeper => MappingTheRealmIpc.PathToInteractable(NewGridania, InnkeeperPos, InnkeeperId),
+            Step.ToInn => MappingTheRealmIpc.PathToTerritory(InnRoom),
             Step.ToBell => MappingTheRealmIpc.PathToInteractable(InnRoom, InnBellPos, InnBellId),
             Step.ToCounter => MappingTheRealmIpc.PathTo(NewGridania, CounterPos),
             _ => null,
@@ -165,23 +163,18 @@ public unsafe class GridaniaTrips : IMiniTweak
         }
 
         if (Svc.Objects.LocalPlayer is not { } player || Loading || !GenericHelpers.IsScreenReady()) return;
-        var inRoom = Svc.ClientState.TerritoryType == InnRoom;
 
         switch (step)
         {
             case Step.ClosingRetainers:
                 if (!TickCloseRetainers()) return;
                 if (trip == Trip.GrandCompany) Enter(Step.ToCounter);
-                else if (!inRoom) Enter(Step.ToInnkeeper);
+                else if (Svc.ClientState.TerritoryType != InnRoom) Enter(Step.ToInn);
                 else EnterBellStep(player.Position);
                 break;
 
-            case Step.ToInnkeeper:
-                Enter(Step.EnteringRoom);
-                break;
-            case Step.EnteringRoom:
-                if (inRoom) EnterBellStep(player.Position);
-                else if (!TickInnkeeperDialog()) TryInteract(InnkeeperId);
+            case Step.ToInn:
+                EnterBellStep(player.Position);
                 break;
 
             case Step.ToBell:
@@ -219,20 +212,6 @@ public unsafe class GridaniaTrips : IMiniTweak
         return false;
     }
 
-    /// <summary>Talks through to the first menu entry, "retire to an inn room".
-    /// True while a dialog is up, only touching it if it's the innkeeper's.</summary>
-    private bool TickInnkeeperDialog()
-    {
-        if (!GenericHelpers.IsOccupied()) return false;
-        if (Svc.Targets.Target?.BaseId != InnkeeperId || !ClickReady()) return true;
-        if (GenericHelpers.TryGetAddonMaster<AddonMaster.Talk>(out var talk) && talk.IsAddonReady)
-            talk.Click();
-        // More than two entries: an innkeeper without a room to offer has a shorter menu.
-        else if (GenericHelpers.TryGetAddonMaster<AddonMaster.SelectString>(out var menu) && menu.IsAddonReady && menu.Entries.Length > 2)
-            menu.Entries[0].Select();
-        return true;
-    }
-
     private bool ClickReady()
     {
         var now = Environment.TickCount64;
@@ -256,8 +235,7 @@ public unsafe class GridaniaTrips : IMiniTweak
     private static string Describe(Step step) => step switch
     {
         Step.ClosingRetainers => "closing the retainer list",
-        Step.ToInnkeeper => "travelling to the innkeeper",
-        Step.EnteringRoom => "entering the inn room",
+        Step.ToInn => "travelling to the inn room",
         Step.ToBell => "walking to the summoning bell",
         Step.UsingBell => "opening the summoning bell",
         Step.ToCounter => "travelling to the Twin Adder counter",
