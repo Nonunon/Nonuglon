@@ -301,8 +301,10 @@ public unsafe class GridaniaTrips : IMiniTweak
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Description);
-        DrawPluginDot("MTR", "MappingTheRealm", PluginDetection.MappingTheRealmInternalName, MappingTheRealmIpc.IsWorking, "Does the travelling, for both trips.");
-        DrawPluginDot("AR", "AutoRetainer", PluginDetection.AutoRetainerInternalName, AutoRetainerIpc.IsWorking, "Does the delivering. Only GC delivery needs it.");
+        ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X * 2);
+        NavmeshStatus.DrawPlugin("MTR", "MappingTheRealm", PluginDetection.MappingTheRealmInternalName, MappingTheRealmIpc.IsWorking, "Does the travelling, for both trips.");
+        ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X * 2);
+        NavmeshStatus.DrawPlugin("AR", "AutoRetainer", PluginDetection.AutoRetainerInternalName, AutoRetainerIpc.IsWorking, "Does the delivering. Only GC delivery needs it.");
 
         ImGui.Indent();
         ImGui.BeginDisabled(!EffectivelyEnabled);
@@ -331,18 +333,6 @@ public unsafe class GridaniaTrips : IMiniTweak
     private void CommandTooltip(string subcommand)
     {
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip($"/{CommandName} {subcommand}");
-    }
-
-    /// <summary>Same dots as NavmeshStatus: green answers our calls, yellow is
-    /// loaded but doesn't, hollow grey is off or not installed.</summary>
-    private static void DrawPluginDot(string label, string plugin, string internalName, bool working, string role)
-    {
-        var loaded = PluginDetection.IsPluginLoaded(internalName);
-        var state = working ? "Working."
-            : loaded ? "Loaded, but not answering properly. Try reloading or updating it."
-            : PluginDetection.IsPluginInstalled(internalName) ? "Installed, but turned off." : "Not installed.";
-        ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X * 2);
-        NavmeshStatus.Dot(label, working ? UiColors.Enabled : loaded ? NavmeshStatus.Broken : null, $"{plugin}: {state}\n{role}");
     }
 
     private void Stop()

@@ -23,11 +23,12 @@ namespace Nonuglon.Tweaks;
 /// vnavmesh's FlagToPoint takes the highest floor within 5y of the flag (a rock
 /// top over the real spot, say). Only touches the game while a run is active:
 /// Framework.Update is subscribed per run, every exit path goes through Finish(),
-/// and a path that stops making progress ends the run. No hooks or signatures.</summary>
-public unsafe class NavigateFlag : TweakBase
+/// and a path that stops making progress ends the run. No hooks or signatures.
+/// NavigateFlagMtr.cs holds the other mode, where MappingTheRealm does it all.</summary>
+public unsafe partial class NavigateFlag : TweakBase
 {
     public override string Name => "Navigate to Flag";
-    public override string Description => "Travels to your map flag using vnavmesh, mounting (and flying) when possible. Requires the vnavmesh or MappingTheRealm plugin.";
+    public override string Description => "Travels to your map flag using vnavmesh, mounting (and flying) when possible, or using MappingTheRealm for flags in any zone. Requires the vnavmesh or MappingTheRealm plugin.";
     public override TweakCategory Category => TweakCategory.Travel;
 
     public override bool ConfigEnabled
@@ -77,7 +78,7 @@ public unsafe class NavigateFlag : TweakBase
     private Vector3 destination;
     private uint runTerritory;
 
-    public bool IsRunning => phase != Phase.Idle;
+    public bool IsRunning => phase != Phase.Idle || mtrRunning;
 
     // Nothing to set up: all the work is per-run, started from "go".
     protected override void Enable() { }
@@ -87,6 +88,7 @@ public unsafe class NavigateFlag : TweakBase
     protected override void Disable()
     {
         CancelReadyWait();
+        FinishMtr("tweak disabled", quiet: true);
         Finish("tweak disabled", quiet: true);
     }
 
@@ -103,7 +105,7 @@ public unsafe class NavigateFlag : TweakBase
         Svc.Log.Warning("[NavFlag] Unloaded while a pathfind was still computing; it may start moving once done (stop it from vnavmesh/MappingTheRealm).");
     }
 
-    public override bool HasWarning => Enabled && !VnavmeshIpc.IsWorking;
+    public override bool HasWarning => Enabled && !(MtrMode ? MappingTheRealmIpc.CanTravelToFlag && MappingTheRealmIpc.IsWorking : VnavmeshIpc.IsWorking);
 
     public override void HandleCommand(string[] args)
     {
@@ -116,6 +118,7 @@ public unsafe class NavigateFlag : TweakBase
                 return;
             case "stop":
                 if (readyWaiting) CancelReadyWait();
+                else if (mtrRunning) FinishMtr("stopped by command");
                 else if (IsRunning) Finish("stopped by command");
                 else Print($"{Name}: nothing running.");
                 return;
@@ -129,6 +132,7 @@ public unsafe class NavigateFlag : TweakBase
 
     private void Start()
     {
+        if (MtrMode) { StartMtr(); return; }
         if (IsRunning)
         {
             Retarget();
@@ -392,7 +396,11 @@ public unsafe class NavigateFlag : TweakBase
         leadIssued = false;
         CancelFlightPrecompute();
         Svc.Framework.Update -= OnUpdate;
+        Report(reason, quiet);
+    }
 
+    private void Report(string reason, bool quiet)
+    {
         Svc.Log.Debug($"[NavFlag] finished: {reason}");
         var config = Plugin.Configuration;
         var arrived = reason.StartsWith("arrived");
@@ -701,8 +709,38 @@ public unsafe class NavigateFlag : TweakBase
     {
         var config = Plugin.Configuration;
 
-        NavmeshStatus.Draw();
+        // Not switchable mid-run: each mode only knows how to stop its own.
+        ImGui.BeginDisabled(IsRunning);
+        var useMtr = config.NavigateFlagUseMtr;
+        if (ImGui.Checkbox("Let MappingTheRealm do the whole trip, from any zone##NavigateFlag", ref useMtr))
+        {
+            CancelReadyWait();
+            config.NavigateFlagUseMtr = useMtr;
+            config.Save();
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Teleports, aethernet, ferries, zone exits and flying, all the way to the flag. Off: only flags in the zone you're in, using the options here.");
 
+        if (useMtr)
+        {
+            NavmeshStatus.DrawPlugin("MappingTheRealm", "MappingTheRealm", PluginDetection.MappingTheRealmInternalName,
+                MappingTheRealmIpc.CanTravelToFlag && MappingTheRealmIpc.IsWorking, "Does the travelling.");
+            ImGui.Spacing();
+            DrawMtrOptions();
+        }
+        else
+        {
+            NavmeshStatus.Draw();
+            DrawNavmeshOptions();
+        }
+        DrawRestartOnGo();
+        DrawRunControls();
+    }
+
+    private static void DrawNavmeshOptions()
+    {
+        var config = Plugin.Configuration;
         var useMount = config.NavigateFlagUseMount;
         if (ImGui.Checkbox("Mount up first##NavigateFlag", ref useMount))
         {
@@ -712,15 +750,7 @@ public unsafe class NavigateFlag : TweakBase
 
         if (config.NavigateFlagUseMount)
         {
-            var mountId = config.NavigateFlagMountId;
-            ImGui.SetNextItemWidth(250f * ImGuiHelpers.GlobalScale);
-            if (MountPicker.Draw("Mount##NavigateFlag", ref mountId))
-            {
-                config.NavigateFlagMountId = mountId;
-                config.Save();
-            }
-            if (!MountPicker.IsOwned(mountId))
-                ImGui.TextColored(UiColors.Warning, "This character doesn't own that mount, Mount Roulette is used instead.");
+            DrawMountPicker();
 
             var whileMoving = config.NavigateFlagMountWhileMoving;
             if (ImGui.Checkbox("Mount while running##NavigateFlag", ref whileMoving))
@@ -752,15 +782,6 @@ public unsafe class NavigateFlag : TweakBase
             config.Save();
         }
 
-        var restartOnGo = config.NavigateFlagRestartOnGo;
-        if (ImGui.Checkbox("\"Go\" while running retargets to the current flag##NavigateFlag", ref restartOnGo))
-        {
-            config.NavigateFlagRestartOnGo = restartOnGo;
-            config.Save();
-        }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Drop a new flag mid-run and press Go again (button, command or macro) to head there without stopping. Off: Go is refused until the run ends or is stopped.");
-
         ImGui.TextUnformatted("When flying, aim for:");
         foreach (var (mode, label, tip) in FlyLayerOptions)
         {
@@ -773,12 +794,7 @@ public unsafe class NavigateFlag : TweakBase
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(tip);
         }
 
-        var arrive = config.NavigateFlagArriveDistance;
-        if (ImGui.SliderFloat("Arrive distance (y)##NavigateFlag", ref arrive, 0.5f, 10f, "%.1f"))
-        {
-            config.NavigateFlagArriveDistance = arrive;
-            config.Save();
-        }
+        DrawArriveDistance();
 
         var retry = config.NavigateFlagReadyRetrySeconds;
         if (ImGui.SliderFloat("Navmesh retry interval (s)##NavigateFlag", ref retry, 0.1f, 1f, "%.1f"))
@@ -794,7 +810,48 @@ public unsafe class NavigateFlag : TweakBase
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("If Go is sent before vnavmesh's navmesh is ready, check again every interval until the timeout, then give up. Ctrl+click a slider to type any value.");
+    }
 
+    private static void DrawMountPicker()
+    {
+        var mountId = Plugin.Configuration.NavigateFlagMountId;
+        ImGui.SetNextItemWidth(250f * ImGuiHelpers.GlobalScale);
+        if (MountPicker.Draw("Mount##NavigateFlag", ref mountId))
+        {
+            Plugin.Configuration.NavigateFlagMountId = mountId;
+            Plugin.Configuration.Save();
+        }
+        if (!MountPicker.IsOwned(mountId))
+            ImGui.TextColored(UiColors.Warning, "This character doesn't own that mount, Mount Roulette is used instead.");
+    }
+
+    private static void DrawArriveDistance()
+    {
+        var config = Plugin.Configuration;
+        var arrive = config.NavigateFlagArriveDistance;
+        if (ImGui.SliderFloat("Arrive distance (y)##NavigateFlag", ref arrive, 0.5f, 10f, "%.1f"))
+        {
+            config.NavigateFlagArriveDistance = arrive;
+            config.Save();
+        }
+    }
+
+    private static void DrawRestartOnGo()
+    {
+        var config = Plugin.Configuration;
+        var restartOnGo = config.NavigateFlagRestartOnGo;
+        if (ImGui.Checkbox("\"Go\" while running retargets to the current flag##NavigateFlag", ref restartOnGo))
+        {
+            config.NavigateFlagRestartOnGo = restartOnGo;
+            config.Save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Drop a new flag mid-run and press Go again (button, command or macro) to head there without stopping. Off: Go is refused until the run ends or is stopped.");
+    }
+
+    private void DrawRunControls()
+    {
+        var config = Plugin.Configuration;
         if (!Enabled) return;
         ImGui.Spacing();
         if (!IsRunning || config.NavigateFlagRestartOnGo)
@@ -804,9 +861,13 @@ public unsafe class NavigateFlag : TweakBase
         }
         if (IsRunning)
         {
-            if (ImGui.Button("Stop##NavigateFlag")) Finish("stopped from config window");
+            if (ImGui.Button("Stop##NavigateFlag"))
+            {
+                FinishMtr("stopped from config window");
+                Finish("stopped from config window");
+            }
             ImGui.SameLine();
-            ImGui.TextDisabled($"Running ({phase}).");
+            ImGui.TextDisabled($"Running ({(mtrRunning ? MappingTheRealmIpc.GetStatus() ?? "travelling" : phase)}).");
         }
 
         ImGui.Spacing();
@@ -843,6 +904,9 @@ public unsafe class NavigateFlag : TweakBase
             config.NavigateFlagMuteStopped = muteStopped;
             config.Save();
         }
+
+        // The table is about our own floor picks, which MTR mode doesn't use.
+        if (MtrMode) return;
 
         // The IPC queries aren't free, so only refresh a few times a second,
         // and only while this node is open.

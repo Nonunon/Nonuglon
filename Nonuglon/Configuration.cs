@@ -100,6 +100,22 @@ public class Configuration : IPluginConfiguration
     /// <summary>Flat (X/Z) distance from the destination that counts as arrived.</summary>
     public float NavigateFlagArriveDistance { get; set; } = 2f;
 
+    /// <summary>MappingTheRealm does the whole trip, any zone (see NavigateFlagMtr.cs).</summary>
+    public bool NavigateFlagUseMtr { get; set; } = false;
+    /// <summary>Per-trip MTR options. Null, empty and 0 leave it to MTR's settings.</summary>
+    public string NavigateFlagMtrProfile { get; set; } = "";
+    public bool? NavigateFlagMtrAetherytes { get; set; }
+    public bool? NavigateFlagMtrAethernet { get; set; }
+    public bool? NavigateFlagMtrWarps { get; set; }
+    public bool? NavigateFlagMtrPorter { get; set; }
+    public bool? NavigateFlagMtrMount { get; set; }
+    public bool? NavigateFlagMtrFlight { get; set; }
+    public bool? NavigateFlagMtrSprint { get; set; }
+    /// <summary>Use NavigateFlagMountId instead of MTR's mount.</summary>
+    public bool NavigateFlagMtrPickMount { get; set; } = false;
+    public int NavigateFlagMtrGilReserve { get; set; } = 0;
+    public bool NavigateFlagMtrDismount { get; set; } = false;
+
     public bool OrbitEnabled { get; set; } = false;
     public bool OrbitClockwise { get; set; } = true;
     /// <summary>Fixed radius in yalms; 0 = distance to the target at start.</summary>

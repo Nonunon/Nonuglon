@@ -49,6 +49,17 @@ public static class NavmeshStatus
 
     private static string MeshNote => VnavmeshIpc.IsReady() ? "" : " This zone's navmesh isn't ready yet.";
 
+    /// <summary>Dot for one plugin a tweak needs: green answers our calls, yellow
+    /// is loaded but doesn't, hollow grey is off or not installed.</summary>
+    internal static void DrawPlugin(string label, string plugin, string internalName, bool working, string role)
+    {
+        var loaded = PluginDetection.IsPluginLoaded(internalName);
+        var state = working ? "Working."
+            : loaded ? "Loaded, but not answering properly. Try reloading or updating it."
+            : PluginDetection.IsPluginInstalled(internalName) ? "Installed, but turned off." : "Not installed.";
+        Dot(label, working ? UiColors.Enabled : loaded ? Broken : null, $"{plugin}: {state}\n{role}");
+    }
+
     /// <summary>No color: the hollow grey "off" dot.</summary>
     internal static void Dot(string name, Vector4? color, string tip)
     {
