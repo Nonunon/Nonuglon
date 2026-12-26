@@ -12,7 +12,6 @@ using ECommons.UIHelpers.AddonMasterImplementations;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using Lumina.Excel.Sheets;
 using Nonuglon.Support;
 using static Nonuglon.Support.CommandText;
 
@@ -21,8 +20,8 @@ namespace Nonuglon.Tweaks;
 /// <summary>Port of NavigateToGridaniaInn.lua and NavigateToGridaniaGCandDeliveroo.lua:
 /// one-press trips to the Gridania inn's summoning bell, or to the Twin Adder
 /// counter with AutoRetainer's Expert Delivery started. MappingTheRealm does the
-/// travelling (teleport, aethernet, walking), so the scripts' per-zone Lifestream
-/// steps are gone; this only handles the doors and dialogs in between. Same shape
+/// travelling (teleport, aethernet, walking, leaving the inn room), so the scripts'
+/// per-zone Lifestream steps are gone; this only handles the innkeeper and the bell. Same shape
 /// as NavigateFlag: Framework.Update per run, every exit through Finish().</summary>
 public unsafe class GridaniaTrips : IMiniTweak
 {
@@ -52,19 +51,16 @@ public unsafe class GridaniaTrips : IMiniTweak
     private const uint NewGridania = 132;
     private const uint InnRoom = 179;
     private const uint InnkeeperId = 1000102; // Antoinaut
-    private const uint InnDoorId = 2000087;   // Heavy Oaken Door
     private const uint InnBellId = 2000403;   // Summoning Bell
-    private const uint InnDoorWarp = 131083;  // its "Exit room?" prompt
     private const byte TwinAdder = 2;
     private static readonly Vector3 InnkeeperPos = new(23.697f, -8.072f, 100.084f);
-    private static readonly Vector3 InnDoorPos = new(0.02f, 1.46f, 7.73f);
     private static readonly Vector3 InnBellPos = new(-2.44f, 0f, 5.04f);
     // The script's spot: in reach of both the quartermaster and the personnel officer.
     private static readonly Vector3 CounterPos = new(-67.457f, -0.502f, -8.274f);
 
     private enum Trip { Inn, GrandCompany }
 
-    private enum Step { Idle, ClosingRetainers, ToDoor, LeavingRoom, ToInnkeeper, EnteringRoom, ToBell, UsingBell, ToCounter, StartingDelivery }
+    private enum Step { Idle, ClosingRetainers, ToInnkeeper, EnteringRoom, ToBell, UsingBell, ToCounter, StartingDelivery }
 
     // For everything but the travel steps, which MTR times out itself. Covers a loading screen.
     private const long StepTimeoutMs = 45000;
@@ -132,7 +128,6 @@ public unsafe class GridaniaTrips : IMiniTweak
         nextClick = 0;
         route = next switch
         {
-            Step.ToDoor => MappingTheRealmIpc.PathToInteractable(InnRoom, InnDoorPos, InnDoorId),
             Step.ToInnkeeper => MappingTheRealmIpc.PathToInteractable(NewGridania, InnkeeperPos, InnkeeperId),
             Step.ToBell => MappingTheRealmIpc.PathToInteractable(InnRoom, InnBellPos, InnBellId),
             Step.ToCounter => MappingTheRealmIpc.PathTo(NewGridania, CounterPos),
@@ -176,17 +171,9 @@ public unsafe class GridaniaTrips : IMiniTweak
         {
             case Step.ClosingRetainers:
                 if (!TickCloseRetainers()) return;
-                if (trip == Trip.GrandCompany) Enter(inRoom ? Step.ToDoor : Step.ToCounter);
+                if (trip == Trip.GrandCompany) Enter(Step.ToCounter);
                 else if (!inRoom) Enter(Step.ToInnkeeper);
                 else EnterBellStep(player.Position);
-                break;
-
-            case Step.ToDoor:
-                Enter(Step.LeavingRoom);
-                break;
-            case Step.LeavingRoom:
-                if (!inRoom) Enter(Step.ToCounter);
-                else if (!TryConfirmExit()) TryInteract(InnDoorId);
                 break;
 
             case Step.ToInnkeeper:
@@ -246,17 +233,6 @@ public unsafe class GridaniaTrips : IMiniTweak
         return true;
     }
 
-    /// <summary>Answers the door's own "Exit room?", never some other yes/no box.</summary>
-    private bool TryConfirmExit()
-    {
-        if (!GenericHelpers.TryGetAddonMaster<AddonMaster.SelectYesno>(out var box) || !box.IsAddonReady) return GenericHelpers.IsOccupied();
-        var question = Svc.Data.GetExcelSheet<Warp>().GetRowOrDefault(InnDoorWarp)?.Question.ExtractText();
-        if (!string.IsNullOrEmpty(question) && Squash(box.Text) == Squash(question) && ClickReady()) box.Yes();
-        return true;
-    }
-
-    private static string Squash(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
-
     private bool ClickReady()
     {
         var now = Environment.TickCount64;
@@ -280,8 +256,6 @@ public unsafe class GridaniaTrips : IMiniTweak
     private static string Describe(Step step) => step switch
     {
         Step.ClosingRetainers => "closing the retainer list",
-        Step.ToDoor => "walking to the door",
-        Step.LeavingRoom => "leaving the inn room",
         Step.ToInnkeeper => "travelling to the innkeeper",
         Step.EnteringRoom => "entering the inn room",
         Step.ToBell => "walking to the summoning bell",
