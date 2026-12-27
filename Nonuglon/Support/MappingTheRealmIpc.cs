@@ -61,7 +61,8 @@ public static class MappingTheRealmIpc
 
     /// <summary>Travels to a point in any zone. The task ends on arrival, or faults
     /// with MTR's reason. It waits for the navmesh by itself.</summary>
-    public static Task PathTo(uint territory, Vector3 position) => Start(() => pathTo.InvokeFunc(territory, position, null));
+    public static Task PathTo(uint territory, Vector3 position, MtrOptions? options = null) =>
+        Start(() => pathTo.InvokeFunc(territory, position, options));
 
     /// <summary>Same, ending as soon as it's in the zone. Gets into inn rooms too,
     /// talking to the innkeeper by itself.</summary>

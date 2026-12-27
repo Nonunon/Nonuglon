@@ -128,10 +128,16 @@ public unsafe class GridaniaTrips : IMiniTweak
         {
             Step.ToInn => MappingTheRealmIpc.PathToTerritory(InnRoom),
             Step.ToBell => MappingTheRealmIpc.PathToInteractable(InnRoom, InnBellPos, InnBellId),
-            Step.ToCounter => MappingTheRealmIpc.PathTo(NewGridania, CounterPos),
+            Step.ToCounter => MappingTheRealmIpc.PathTo(NewGridania, CounterPos, CounterOptions()),
             _ => null,
         };
     }
+
+    /// <summary>From the inn room the counter is a short walk, but MTR plans PathTo
+    /// as one trip and can prefer teleporting to New Gridania. Walk out instead.
+    /// Null (MTR's own settings) from anywhere else.</summary>
+    private static MtrOptions? CounterOptions() =>
+        Svc.ClientState.TerritoryType == InnRoom ? new MtrOptions { UseAetherytes = false, UseWarps = true } : null;
 
     private void OnUpdate(IFramework _)
     {
