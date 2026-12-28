@@ -37,7 +37,7 @@ public static class AutoRetainerIpc
         try { isBusy.InvokeFunc(); return true; }
         catch (Exception ex)
         {
-            Svc.Log.Verbose($"[AutoRetainer IPC] status check failed: {ex.Message}");
+            FileLog.Verbose($"[AutoRetainer IPC] status check failed: {ex.Message}");
             return false;
         }
     }
@@ -49,7 +49,7 @@ public static class AutoRetainerIpc
         try { return isBusy.InvokeFunc(); }
         catch (Exception ex)
         {
-            Svc.Log.Verbose($"[AutoRetainer IPC] IsBusy failed: {ex.Message}");
+            FileLog.Verbose($"[AutoRetainer IPC] IsBusy failed: {ex.Message}");
             return false;
         }
     }

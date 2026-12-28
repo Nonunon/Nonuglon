@@ -259,7 +259,7 @@ public unsafe class HotbarClickFeedback : TweakBase
         }
         catch (Exception ex)
         {
-            Svc.Log.Verbose($"[{Name}] Wrath IPC failed: {ex.Message}");
+            FileLog.Verbose($"[{Name}] Wrath IPC failed: {ex.Message}");
             wrathStateCached = false;
         }
         return wrathStateCached;

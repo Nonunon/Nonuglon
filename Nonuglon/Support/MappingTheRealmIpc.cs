@@ -54,7 +54,7 @@ public static class MappingTheRealmIpc
         try { isPathing.InvokeFunc(); return true; }
         catch (Exception ex)
         {
-            Svc.Log.Verbose($"[MTR IPC] status check failed: {ex.Message}");
+            FileLog.Verbose($"[MTR IPC] status check failed: {ex.Message}");
             return false;
         }
     }
@@ -85,14 +85,14 @@ public static class MappingTheRealmIpc
     public static string[] GetProfiles()
     {
         try { return getProfiles.HasFunction ? getProfiles.InvokeFunc() : []; }
-        catch (Exception ex) { Svc.Log.Verbose($"[MTR IPC] GetProfiles failed: {ex.Message}"); return []; }
+        catch (Exception ex) { FileLog.Verbose($"[MTR IPC] GetProfiles failed: {ex.Message}"); return []; }
     }
 
     /// <summary>What MTR is doing right now ("Walking", "Flying", ...), or null.</summary>
     public static string? GetStatus()
     {
         try { return getStatus.HasFunction ? getStatus.InvokeFunc() : null; }
-        catch (Exception ex) { Svc.Log.Verbose($"[MTR IPC] GetNavigationStatus failed: {ex.Message}"); return null; }
+        catch (Exception ex) { FileLog.Verbose($"[MTR IPC] GetNavigationStatus failed: {ex.Message}"); return null; }
     }
 
     /// <summary>Cancels a route we started, if it's still going. It ends a moment
@@ -110,7 +110,7 @@ public static class MappingTheRealmIpc
     private static void Stop()
     {
         try { stop.InvokeAction(); }
-        catch (Exception ex) { Svc.Log.Verbose($"[MTR IPC] Stop failed: {ex.Message}"); }
+        catch (Exception ex) { FileLog.Verbose($"[MTR IPC] Stop failed: {ex.Message}"); }
     }
 
     private static Task Start(Func<Task> call)

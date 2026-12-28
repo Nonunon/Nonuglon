@@ -50,7 +50,7 @@ public static class VnavmeshIpc
         try { isReady.InvokeFunc(); return true; }
         catch (Exception ex)
         {
-            Svc.Log.Verbose($"[vnavmesh IPC] status check failed: {ex.Message}");
+            FileLog.Verbose($"[vnavmesh IPC] status check failed: {ex.Message}");
             return false;
         }
     }
@@ -126,7 +126,7 @@ public static class VnavmeshIpc
     public static void Stop()
     {
         try { stop.InvokeAction(); }
-        catch (Exception ex) { Svc.Log.Verbose($"[vnavmesh IPC] Path.Stop failed: {ex.Message}"); }
+        catch (Exception ex) { FileLog.Verbose($"[vnavmesh IPC] Path.Stop failed: {ex.Message}"); }
     }
 
     private static T? Guard<T>(string name, Func<T> call)
@@ -135,7 +135,7 @@ public static class VnavmeshIpc
         try { return call(); }
         catch (Exception ex)
         {
-            Svc.Log.Verbose($"[vnavmesh IPC] {name} failed: {ex.Message}");
+            FileLog.Verbose($"[vnavmesh IPC] {name} failed: {ex.Message}");
             return default;
         }
     }

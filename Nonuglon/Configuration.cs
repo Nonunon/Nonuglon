@@ -19,6 +19,11 @@ public class Configuration : IPluginConfiguration
     /// <summary>Chat type our messages use; None = Dalamud's own default.</summary>
     public XivChatType ChatChannel { get; set; } = XivChatType.None;
 
+    // -- General: our own log file (see FileLog) --
+    public bool FileLogEnabled { get; set; } = false;
+    /// <summary>Also saves log lines from the plugins we work with.</summary>
+    public bool FileLogCompanions { get; set; } = true;
+
     /// <summary>Config window sidebar groups the user has folded shut.</summary>
     public List<Tweaks.TweakCategory> CollapsedTweakCategories { get; set; } = new();
 

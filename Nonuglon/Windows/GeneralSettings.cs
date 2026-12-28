@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text;
 using Dalamud.Interface.Utility;
@@ -78,6 +80,45 @@ internal static class GeneralSettings
         ImGui.SameLine();
         if (ImGui.Button("Send test##NonuglonChatChannel"))
             PrintAlways("Test message, this is where Nonuglon's chat output goes.");
+
+        DrawFileLog(config);
+    }
+
+    private static void DrawFileLog(Configuration config)
+    {
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextDisabled("Log file:");
+
+        var enabled = config.FileLogEnabled;
+        if (ImGui.Checkbox("Keep Nonuglon's own log file##NonuglonFileLog", ref enabled))
+        {
+            config.FileLogEnabled = enabled;
+            config.Save();
+            FileLog.Apply();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Dalamud's log stops once it reaches 100 MB. This one keeps going: it starts a new file every 10 MB and keeps the last two old ones.");
+        ImGui.SameLine();
+        if (ImGui.Button("Open folder##NonuglonFileLog"))
+        {
+            Directory.CreateDirectory(FileLog.Folder);
+            Process.Start(new ProcessStartInfo(FileLog.Folder) { UseShellExecute = true });
+        }
+
+        ImGui.Indent();
+        ImGui.BeginDisabled(!enabled);
+        var companions = config.FileLogCompanions;
+        if (ImGui.Checkbox("Include the plugins it works with##NonuglonFileLog", ref companions))
+        {
+            config.FileLogCompanions = companions;
+            config.Save();
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("MappingTheRealm, vnavmesh, AutoRetainer, Lifestream, AetherBags, Boss Mod, Wrath Combo and Chat 2.\nTheir Verbose lines are left out. The level in /xllog has to be Debug or Verbose to get their Debug lines.");
+        if (enabled && FileLog.Problem is { } problem) ImGui.TextColored(UiColors.Warning, problem);
+        ImGui.Unindent();
     }
 
     /// <summary>One table row with a Chat / xllog only choice; true when it changed.</summary>

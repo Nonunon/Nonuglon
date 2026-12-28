@@ -279,25 +279,25 @@ public unsafe class EntrustChocoboDuplicates : TweakBase
         var contextMenuPtr = Svc.GameGui.GetAddonByName("ContextMenu", 1).Address;
         if (contextMenuPtr == nint.Zero)
         {
-            Svc.Log.Verbose($"[Entrust] {inventory} slot {slot}: ContextMenu addon not found right after OpenForItemSlot.");
+            FileLog.Verbose($"[Entrust] {inventory} slot {slot}: ContextMenu addon not found right after OpenForItemSlot.");
             return;
         }
         var contextMenu = (AtkUnitBase*)contextMenuPtr;
 
         var entries = new AddonMaster.ContextMenu(contextMenu).Entries;
-        Svc.Log.Verbose($"[Entrust] {inventory} slot {slot}: atkValues={contextMenu->AtkValuesCount}, entries=[{string.Join(" | ", entries.Select((x, n) => $"{n}:{x.Text}"))}]");
+        FileLog.Verbose($"[Entrust] {inventory} slot {slot}: atkValues={contextMenu->AtkValuesCount}, entries=[{string.Join(" | ", entries.Select((x, n) => $"{n}:{x.Text}"))}]");
 
         for (var e = 0; e < contextMenu->AtkValuesCount; e++)
         {
             if (ag->EventIds[e] == eventId)
             {
                 var first = entries.First();
-                Svc.Log.Verbose($"[Entrust] {inventory} slot {slot}: event {eventId} found at atk value {e} (would be entry {e - 7}); selecting entry 0 \"{first.Text}\".");
+                FileLog.Verbose($"[Entrust] {inventory} slot {slot}: event {eventId} found at atk value {e} (would be entry {e - 7}); selecting entry 0 \"{first.Text}\".");
                 first.Select();
                 return;
             }
         }
 
-        Svc.Log.Verbose($"[Entrust] {inventory} slot {slot}: event {eventId} not found in EventIds[0..{contextMenu->AtkValuesCount}); nothing selected.");
+        FileLog.Verbose($"[Entrust] {inventory} slot {slot}: event {eventId} not found in EventIds[0..{contextMenu->AtkValuesCount}); nothing selected.");
     }
 }

@@ -50,7 +50,7 @@ public static class CommandText
             return;
         }
         PrintToChat(message);
-        Plugin.Log.Verbose(message);
+        FileLog.Verbose(message);
     }
 
     /// <summary>Always goes to chat, for output the user explicitly asked to
@@ -58,7 +58,7 @@ public static class CommandText
     public static void PrintAlways(string message)
     {
         PrintToChat(message);
-        Plugin.Log.Verbose(message);
+        FileLog.Verbose(message);
     }
 
     private static bool ShowsInChat(MessageKind kind) => kind switch

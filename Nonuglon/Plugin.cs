@@ -49,6 +49,7 @@ public sealed class Plugin : IDalamudPlugin
         KamiToolKitHost.Initialize(PluginInterface);
 
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        FileLog.Apply();
 
         ConfigWindow = new ConfigWindow(this);
 
@@ -155,6 +156,8 @@ public sealed class Plugin : IDalamudPlugin
         KamiToolKitHost.Dispose();
         PluginDetection.Dispose();
         ECommonsMain.Dispose();
+        // Last, so it catches the teardown.
+        FileLog.Stop();
     }
 
     private void OnCommand(string command, string args)
