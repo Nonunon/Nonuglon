@@ -104,16 +104,20 @@ public static class FileLog
             if (Property(e.LogEvent, "Dalamud.PluginName") is { } plugin)
             {
                 if (plugin == OwnName || (Plugin.Configuration.FileLogCompanions && Companions.Contains(plugin)))
-                    Enqueue(level, plugin, e.Line, e.LogEvent.Timestamp);
+                    Enqueue(level, plugin, WithoutPrefix(e.Line, plugin), e.LogEvent.Timestamp);
             }
             else if (e.Line.Contains(OwnName, StringComparison.Ordinal))
             {
                 // Dalamud itself talking about us: loading, unloading, crashes.
-                Enqueue(level, Property(e.LogEvent, "Dalamud.ModuleName") ?? "Dalamud", e.Line, e.LogEvent.Timestamp);
+                Enqueue(level, "Dalamud", e.Line, e.LogEvent.Timestamp);
             }
         }
         catch { /* A lost line beats breaking someone else's log call. */ }
     }
+
+    /// <summary>Dalamud already starts plugin lines with "[Name] ".</summary>
+    private static string WithoutPrefix(string line, string plugin) =>
+        line.StartsWith($"[{plugin}] ", StringComparison.Ordinal) ? line[(plugin.Length + 3)..] : line;
 
     private static string? Property(LogEvent logEvent, string name) =>
         logEvent.Properties.TryGetValue(name, out var value) && value is ScalarValue { Value: string text } ? text : null;
