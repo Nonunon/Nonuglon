@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Config;
 using Dalamud.Hooking;
 using ECommons.DalamudServices;
@@ -59,6 +60,15 @@ public unsafe class KeepAutorun : TweakBase
         base.Dispose();
         useActionLocationHook?.Dispose();
         autoFaceHook?.Dispose();
+    }
+
+    public override void DrawOptions()
+    {
+        if (!PluginDetection.IsPluginLoaded(PluginDetection.WrathInternalName)) return;
+
+        ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X + ImGui.GetCursorPosX());
+        ImGui.TextDisabled("Wrath Combo is on. Its Auto-Rotation turns you toward targets by itself. Those turns are skipped while you autorun, but small hiccups are possible.");
+        ImGui.PopTextWrapPos();
     }
 
     private bool UseActionLocationDetour(ActionManager* manager, ActionType actionType, uint actionId, ulong targetId,

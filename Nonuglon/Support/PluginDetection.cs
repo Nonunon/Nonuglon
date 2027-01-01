@@ -15,6 +15,7 @@ public static class PluginDetection
     public const string MappingTheRealmInternalName = "MappingTheRealm";
     public const string BossModInternalName = "BossMod";
     public const string AutoRetainerInternalName = "AutoRetainer";
+    public const string WrathInternalName = "WrathCombo";
 
     private static HashSet<string>? loaded, installed;
     private static bool subscribed;

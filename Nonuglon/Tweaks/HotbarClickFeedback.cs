@@ -36,7 +36,6 @@ public unsafe class HotbarClickFeedback : TweakBase
 
     public override bool HasWarning => Enabled && Plugin.Configuration.HotbarClickFeedbackWrathOnly && !WrathLoaded;
 
-    private const string WrathInternalName = "WrathCombo";
     private const uint ClickSoundEffect = 12;
     private const int StandardHotbarCount = 10;
     // A queued action can make UseAction return true again for the same id.
@@ -60,7 +59,7 @@ public unsafe class HotbarClickFeedback : TweakBase
     // Bumped on Disable so pulses still scheduled on RunOnTick stop.
     private int generation;
 
-    private static bool WrathLoaded => PluginDetection.IsPluginLoaded(WrathInternalName);
+    private static bool WrathLoaded => PluginDetection.IsPluginLoaded(PluginDetection.WrathInternalName);
 
     private readonly record struct SlotRef(int AddonIndex, int SlotIndex);
 
