@@ -28,8 +28,12 @@ public unsafe class KeepAutorun : TweakBase
 
     public override string[] CommandNames => ["keepautorun", "autorun"];
 
+    private const ulong NoTarget = 0xE0000000;
+
     private Hook<ActionManager.Delegates.AutoFaceTargetPosition>? autoFaceHook;
     private Hook<ActionManager.Delegates.UseActionLocation>? useActionLocationHook;
+    // Inside UseActionLocation at all / inside it for an action autorun should survive.
+    private bool insideAction;
     private bool keepRunning;
     private float? rotationToRestore;
 
@@ -61,16 +65,18 @@ public unsafe class KeepAutorun : TweakBase
         Vector3* location, uint extraParam, byte a7)
     {
         // Nested calls are already covered by the outer one.
-        if (keepRunning || actionType != ActionType.Action || !InputManager.IsAutoRunning() || !IsInstant(manager, actionId))
+        if (insideAction)
             return useActionLocationHook!.Original(manager, actionType, actionId, targetId, location, extraParam, a7);
 
-        keepRunning = true;
+        insideAction = true;
+        keepRunning = actionType == ActionType.Action && InputManager.IsAutoRunning() && IsInstant(manager, actionId);
         try
         {
             return useActionLocationHook!.Original(manager, actionType, actionId, targetId, location, extraParam, a7);
         }
         finally
         {
+            insideAction = false;
             keepRunning = false;
             if (rotationToRestore is { } rotation)
             {
@@ -84,6 +90,15 @@ public unsafe class KeepAutorun : TweakBase
 
     private void AutoFaceDetour(ActionManager* manager, Vector3* position, ulong followTargetId)
     {
+        // Wrath Combo's Auto-Rotation turns toward its target before using the
+        // action. The action does its own facing, so that turn can be dropped.
+        // Calls without a target (Boss Mod dodging a gaze) still go through.
+        if (!insideAction && followTargetId != NoTarget && InputManager.IsAutoRunning())
+        {
+            FileLog.Verbose($"[{Name}] Skipped a turn toward a target outside an action.");
+            return;
+        }
+
         var player = Control.Instance()->LocalPlayer;
         if (!keepRunning || player == null || position == null || !AutoFaceOn())
         {
