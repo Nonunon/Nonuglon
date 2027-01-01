@@ -17,6 +17,7 @@ My own personal grab-bag of tweaks. Just the handful of things I actually wanted
 - **Estate Teleportation** - adds "Estate Teleportation" to the right-click context menu on a player from menus such as the party list, chat log, free company, or linkshells (but not the friend list itself) when they are on your friend list and their home world is your current world, opening the estate-teleport window for them directly.
 - **Navigate to Flag** - travels to your map flag via [vnavmesh](https://github.com/awgil/ffxiv_navmesh) or [MappingTheRealm](https://github.com/Knightmore/MappingTheRealm), mounting on the move (your pick of mount, with a short run-up toward the flag before taking off) and flying when it can, and briefly waits for the navmesh to load if you go too early. Picks its own spot under the flag rather than using `/vnav moveflag`/`flyflag`'s. Or let MappingTheRealm do the whole trip, to flags in any zone, with your own say over teleports, mount and gil.
 - **Orbit** - target something and start it, and you walk (or fly) a circle around where it stood, even after you untarget it. Clockwise or counterclockwise, a fixed radius or your current distance, as many points per lap as you like for a rounder circle and a preview ring to see it before you start. Uses [vnavmesh](https://github.com/awgil/ffxiv_navmesh) or [MappingTheRealm](https://github.com/Knightmore/MappingTheRealm).
+- **Keep Autorunning** - autorun no longer stops when you use an instant action, in or out of combat. Actions with a cast time still stop it.
 - **Duty Finder Modules** - shows which duties [Boss Mod](https://github.com/awgil/ffxiv_bossmod) (and optionally [BossModReborn](https://github.com/FFXIV-CombatReborn/BossmodReborn)) has modules for, right in the Duty Finder, plus an optional heads-up when you pull a boss with an incomplete module
 - **Hotbar Click Feedback** - your hotbar buttons press and click when [Wrath Combo](https://github.com/PunishXIV/WrathCombo)'s Auto-Rotation fires them.
 - **Commands** - a grab-bag of tiny single-setting "mini-tweaks".
@@ -80,6 +81,8 @@ Each tweak's own on/off/toggle command always works, but any subcommand beyond t
 /Nonuglon orbit preview <on|off|toggle>            draw the circle around your target before starting
 /Nonuglon orbit radius <yalms|auto>                2-50, or auto: your distance when it starts
 /Nonuglon orbit points <count|auto>                8-180 points per lap, or auto: about one per 2y
+
+/Nonuglon keepautorun <on|off|toggle>              alias: autorun
 
 /Nonuglon dutyfinder <on|off|toggle>               alias: vbmtags
 

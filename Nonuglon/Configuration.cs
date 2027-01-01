@@ -128,6 +128,8 @@ public class Configuration : IPluginConfiguration
     /// <summary>Waypoints per lap; 0 = picked from the radius.</summary>
     public int OrbitPoints { get; set; } = 0;
 
+    public bool KeepAutorunEnabled { get; set; } = false;
+
     public bool HotbarClickFeedbackEnabled { get; set; } = false;
     /// <summary>Only animate while Wrath Combo's Auto-Rotation is on.</summary>
     public bool HotbarClickFeedbackWrathOnly { get; set; } = true;
