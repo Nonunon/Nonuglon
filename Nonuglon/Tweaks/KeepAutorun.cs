@@ -1,4 +1,6 @@
+using System;
 using System.Numerics;
+using Dalamud.Game.Config;
 using Dalamud.Hooking;
 using ECommons.DalamudServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -7,10 +9,11 @@ using Nonuglon.Support;
 
 namespace Nonuglon.Tweaks;
 
-/// <summary>Keeps autorun going through instant actions. UseActionLocation
-/// calls the game's "cancel automatic movement" function itself when the action
-/// targets something other than you, so that one call is skipped. Every other
-/// cancel (movement keys, the autorun key, NPCs) goes through as normal.</summary>
+/// <summary>Keeps autorun going through instant actions. What stops it is the
+/// game's "Automatically face target when using action" step, which replaces
+/// autorun with a turn toward the target. Here the player faces the target only
+/// while the action is sent (the server wants that), then faces forward again.
+/// </summary>
 public unsafe class KeepAutorun : TweakBase
 {
     public override string Name => "Keep Autorunning";
@@ -25,59 +28,78 @@ public unsafe class KeepAutorun : TweakBase
 
     public override string[] CommandNames => ["keepautorun", "autorun"];
 
-    // Not in ClientStructs. Ends autorun, auto-follow and lock-on movement,
-    // depending on the mode byte at +0x585 (3 = autorun, what IsAutoRunning reads).
-    private const string CancelSignature =
-        "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 BF 00 00 00 E0 0F B6 89 ?? ?? ?? ?? 83 E9 02 74 ?? 83 E9 01 74 ?? 83 E9 01 74 ?? 83 F9 01";
-
-    private delegate void CancelAutoMoveDelegate(void* self);
-
-    private Hook<CancelAutoMoveDelegate>? cancelHook;
+    private Hook<ActionManager.Delegates.AutoFaceTargetPosition>? autoFaceHook;
     private Hook<ActionManager.Delegates.UseActionLocation>? useActionLocationHook;
     private bool keepRunning;
+    private float? rotationToRestore;
 
     protected override void Enable()
     {
-        cancelHook ??= Svc.Hook.HookFromSignature<CancelAutoMoveDelegate>(CancelSignature, CancelDetour);
+        autoFaceHook ??= Svc.Hook.HookFromAddress<ActionManager.Delegates.AutoFaceTargetPosition>(
+            (nint)ActionManager.MemberFunctionPointers.AutoFaceTargetPosition, AutoFaceDetour);
         useActionLocationHook ??= Svc.Hook.HookFromAddress<ActionManager.Delegates.UseActionLocation>(
             (nint)ActionManager.MemberFunctionPointers.UseActionLocation, UseActionLocationDetour);
 
-        cancelHook.Enable();
+        autoFaceHook.Enable();
         useActionLocationHook.Enable();
     }
 
     protected override void Disable()
     {
         useActionLocationHook?.Disable();
-        cancelHook?.Disable();
+        autoFaceHook?.Disable();
     }
 
     public override void Dispose()
     {
         base.Dispose();
         useActionLocationHook?.Dispose();
-        cancelHook?.Dispose();
+        autoFaceHook?.Dispose();
     }
 
     private bool UseActionLocationDetour(ActionManager* manager, ActionType actionType, uint actionId, ulong targetId,
         Vector3* location, uint extraParam, byte a7)
     {
-        var previous = keepRunning;
-        keepRunning = actionType == ActionType.Action && InputManager.IsAutoRunning() && IsInstant(manager, actionId);
-        try { return useActionLocationHook!.Original(manager, actionType, actionId, targetId, location, extraParam, a7); }
-        finally { keepRunning = previous; }
+        // Nested calls are already covered by the outer one.
+        if (keepRunning || actionType != ActionType.Action || !InputManager.IsAutoRunning() || !IsInstant(manager, actionId))
+            return useActionLocationHook!.Original(manager, actionType, actionId, targetId, location, extraParam, a7);
+
+        keepRunning = true;
+        try
+        {
+            return useActionLocationHook!.Original(manager, actionType, actionId, targetId, location, extraParam, a7);
+        }
+        finally
+        {
+            keepRunning = false;
+            if (rotationToRestore is { } rotation)
+            {
+                rotationToRestore = null;
+                var player = Control.Instance()->LocalPlayer;
+                if (player != null) player->SetRotation(rotation);
+                FileLog.Verbose($"[{Name}] Action {actionId}: faced the target and back, autorunning={InputManager.IsAutoRunning()}.");
+            }
+        }
     }
 
-    private void CancelDetour(void* self)
+    private void AutoFaceDetour(ActionManager* manager, Vector3* position, ulong followTargetId)
     {
-        if (keepRunning)
+        var player = Control.Instance()->LocalPlayer;
+        if (!keepRunning || player == null || position == null || !AutoFaceOn())
         {
-            FileLog.Verbose($"[{Name}] Kept autorun going through an action.");
+            autoFaceHook!.Original(manager, position, followTargetId);
             return;
         }
 
-        cancelHook!.Original(self);
+        rotationToRestore ??= player->Rotation;
+        var dx = position->X - player->Position.X;
+        var dz = position->Z - player->Position.Z;
+        if (dx * dx + dz * dz > 0.0001f)
+            player->SetRotation(MathF.Atan2(dx, dz));
     }
+
+    private static bool AutoFaceOn() =>
+        Svc.GameConfig.TryGet(UiControlOption.AutoFaceTargetOnAction, out bool on) && on;
 
     // applyProcs: Swiftcast, Dualcast and the like count as instant.
     private static bool IsInstant(ActionManager* manager, uint actionId) =>
